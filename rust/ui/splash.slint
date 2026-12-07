@@ -1,0 +1,81 @@
+import { Theme } from "theme.slint";
+import { Bar } from "controls.slint";
+
+export component SplashWindow inherits Window {
+    in property <int> step;
+    in property <string> status: "Initializing...";
+    // 0 = normal, 1 = ok, 2 = error
+    in property <int> status-kind;
+    // 0-100, or negative for an indeterminate bar
+    in property <float> progress: -1;
+    in property <string> version: "v1.0.0";
+
+    title: "KASPAR";
+    icon: @image-url("../assets/applogo.png");
+    no-frame: true;
+    width: 480px;
+    height: 320px;
+    background: Theme.background;
+
+    VerticalLayout {
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 12px;
+            HorizontalLayout {
+                alignment: center;
+                Text { text: "K"; font-size: 36px; font-weight: 700; color: Theme.text; letter-spacing: 9px; }
+                Text { text: "A"; font-size: 36px; font-weight: 700; color: Theme.accent; letter-spacing: 9px; }
+                Text { text: "SPAR"; font-size: 36px; font-weight: 700; color: Theme.text; letter-spacing: 9px; }
+            }
+            Text {
+                text: "TAKE CONTROL";
+                horizontal-alignment: center;
+                font-size: 10px;
+                color: Theme.muted;
+                letter-spacing: 2px;
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 0;
+            alignment: center;
+            padding-bottom: 40px;
+            VerticalLayout {
+                width: 320px;
+                spacing: 16px;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    for i in 4: Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: i < root.step ? Theme.accent-dim : i == root.step ? Theme.accent : Theme.surface-raised;
+                    }
+                }
+                Bar {
+                    height: 2px;
+                    value: root.progress;
+                }
+                Text {
+                    text: root.status;
+                    horizontal-alignment: center;
+                    font-size: 11px;
+                    color: root.status-kind == 1 ? Theme.ok : root.status-kind == 2 ? Theme.error : Theme.muted;
+                }
+            }
+        }
+
+        Text {
+            vertical-stretch: 0;
+            height: 60px;
+            text: root.version;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-size: 9px;
+            color: Theme.muted;
+            opacity: 0.5;
+        }
+    }
+}

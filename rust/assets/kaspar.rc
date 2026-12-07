@@ -1,0 +1,3 @@
+#define RT_MANIFEST 24
+1 ICON "AppIcon.ico"
+1 RT_MANIFEST "app.manifest"

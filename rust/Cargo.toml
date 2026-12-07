@@ -1,0 +1,43 @@
+[package]
+name = "kaspar"
+version = "1.1.2"
+edition = "2024"
+description = "Windows utility for tweaking settings that aren't exposed in the standard UI"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "KASPAR"
+path = "src/main.rs"
+
+[dependencies]
+slint = "1.19"
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+velopack = "1.2.161"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_System_Registry",
+    "Win32_System_Power",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_NetworkManagement_NetManagement",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+embed-resource = "3.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

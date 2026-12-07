@@ -1,0 +1,583 @@
+import { LineEdit, ComboBox } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppButton, NavItem, CheckMark, RadioOption, Bar, FieldLabel, Modal } from "controls.slint";
+
+export struct CardData {
+    name: string,
+    description: string,
+    tag: string,
+    tag-color: color,
+    selected: bool,
+}
+
+export struct CategoryData {
+    name: string,
+    cards: [CardData],
+}
+
+export struct LogLine {
+    text: string,
+    // 0 = running, 1 = ok, 2 = error, 3 = done
+    kind: int,
+}
+
+component ScriptCard inherits Rectangle {
+    in property <CardData> card;
+    callback toggled();
+
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: card.selected ? Theme.accent : touch.has-hover ? #3A3A42 : Theme.border;
+    background: card.selected ? Theme.selected-card : Theme.surface;
+
+    HorizontalLayout {
+        padding: 18px;
+        spacing: 14px;
+        alignment: stretch;
+        VerticalLayout {
+            alignment: start;
+            CheckMark { checked: root.card.selected; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 4px;
+            Text {
+                text: root.card.name;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.text;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+            Text {
+                text: root.card.description;
+                font-size: 11px;
+                color: Theme.muted;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                background: root.card.tag-color;
+                opacity: 0.85;
+                border-radius: 3px;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                    Text { text: root.card.tag; font-size: 9px; color: black; }
+                }
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+// A collapsible category (WinUI Expander, collapsed by default) with its cards in a two-column grid.
+component CategorySection inherits VerticalLayout {
+    in property <CategoryData> category;
+    in property <bool> expanded;
+    callback toggle-expanded();
+    callback card-toggled(int);
+
+    property <length> gap: 12px;
+    property <length> card-height: 100px;
+
+    padding-top: 20px;
+    spacing: 12px;
+
+    header := Rectangle {
+        height: 48px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: header-touch.has-hover ? Theme.surface-raised : Theme.surface;
+
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.category.name;
+                font-size: 10px;
+                color: Theme.muted;
+                letter-spacing: 1.5px;
+                vertical-alignment: center;
+            }
+            Path {
+                y: (parent.height - self.height) / 2;
+                width: 10px;
+                height: 6px;
+                commands: root.expanded ? "M 0 5 L 5 0 L 10 5" : "M 0 0 L 5 5 L 10 0";
+                stroke: Theme.text;
+                stroke-width: 1.5px;
+                fill: transparent;
+            }
+        }
+        header-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.toggle-expanded(); }
+        }
+    }
+
+    if root.expanded: Rectangle {
+        property <int> rows: Math.ceil(root.category.cards.length / 2);
+        property <length> card-width: (self.width - root.gap) / 2;
+        height: rows * (root.card-height + root.gap) - root.gap;
+        for card[i] in root.category.cards: ScriptCard {
+            x: Math.mod(i, 2) * (parent.card-width + root.gap);
+            y: Math.floor(i / 2) * (root.card-height + root.gap);
+            width: parent.card-width;
+            height: root.card-height;
+            card: card;
+            toggled => { root.card-toggled(i); }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    // ── Catalog and selection ──
+    in property <[CategoryData]> categories;
+    in-out property <[bool]> expanded: [false, false, false];
+    in property <int> selected-count;
+    in property <bool> can-revert;
+    in property <bool> show-admin-warning;
+    in property <string> status-message: "KASPAR ready.";
+
+    callback card-toggled(/* category */ int, /* card */ int);
+    callback select-all();
+    callback clear-selection();
+    callback run();
+    callback revert();
+    callback restore-point();
+    callback open-link(string);
+
+    // ── Dialogs: "" when none is open ──
+    in-out property <string> dialog;
+    callback dialog-primary();
+    callback dialog-close();
+
+    // Progress log (run / revert / restore point)
+    in property <string> progress-title;
+    in property <[LogLine]> progress-log;
+    in property <float> progress-value;
+    in property <bool> progress-finished;
+
+    // Plain message (update prompts); progress >= 0 shows a bar instead of buttons
+    in property <string> message-title;
+    in property <string> message-body;
+    in property <string> message-primary;
+    in property <string> message-close;
+    in property <float> message-progress: -1;
+
+    // Local account
+    in-out property <string> account-username;
+    in-out property <string> account-password;
+    in-out property <bool> account-admin;
+    in property <bool> account-username-missing;
+
+    // Power plans
+    in-out property <int> power-action;
+    in-out property <int> power-base: 1;
+    in-out property <string> power-name;
+    in property <bool> power-name-missing;
+    in property <[string]> power-plans;
+    in-out property <int> power-plan-index;
+
+    // Device setup region
+    in-out property <string> region-query;
+    in property <[string]> region-suggestions;
+    in property <bool> region-missing;
+    callback region-search(string);
+    callback region-pick(int);
+
+    // Shutdown flyout
+    in-out property <int> shutdown-mode;
+
+    title: "KASPAR";
+    icon: @image-url("../assets/applogo.png");
+    preferred-width: 960px;
+    preferred-height: 680px;
+    min-width: 760px;
+    min-height: 520px;
+    background: Theme.background;
+    default-font-size: 13px;
+
+    HorizontalLayout {
+        // ── Sidebar ──
+        Rectangle {
+            width: 220px;
+            background: Theme.surface;
+            VerticalLayout {
+                Rectangle {
+                    VerticalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        padding-top: 20px;
+                        padding-bottom: 18px;
+                        spacing: 8px;
+                        Image {
+                            source: @image-url("../assets/kasparlogo.png");
+                            width: 160px;
+                            height: 160px * 208 / 800;
+                            image-fit: contain;
+                        }
+                        Text { text: "TAKE CONTROL."; font-size: 10px; color: Theme.muted; letter-spacing: 1px; }
+                    }
+                    Rectangle {
+                        y: parent.height - 1px;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                }
+                VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: start;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 16px;
+                    spacing: 4px;
+                    NavItem { text: "Scripts"; active: true; }
+                    NavItem { text: "About KASPAR"; clicked => { root.open-link("https://tomandes.eu/KASPARDocs/about.html"); } }
+                    NavItem { text: "Documentation"; clicked => { root.open-link("https://tomandes.eu/KASPARDocs/index.html"); } }
+                    NavItem { text: "GitHub"; clicked => { root.open-link("https://github.com/tomandesmsh/KASPAR"); } }
+                    NavItem { text: "Report a bug"; clicked => { root.open-link("https://tomandes.eu/KASPARDocs/bug.html"); } }
+                    NavItem { text: "Suggestions"; clicked => { root.open-link("https://forms.gle/pxvZQtuw6dKZWEZv8"); } }
+                }
+                HorizontalLayout {
+                    padding: 16px;
+                    Text { text: "Tomáš Vaněk - Kaspar"; font-size: 10px; color: Theme.muted; }
+                }
+            }
+        }
+
+        // ── Main ──
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            if root.show-admin-warning: Rectangle {
+                background: #433519;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: 18px;
+                        height: 18px;
+                        border-radius: 9px;
+                        background: #FCE100;
+                        Text { text: "!"; color: black; font-size: 12px; font-weight: 800; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: "KASPAR is not running as Administrator."; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                        Text {
+                            text: "Some scripts may not work correctly. Restart KASPAR as Administrator for full functionality.";
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 32px;
+                padding-right: 32px;
+                padding-top: 20px;
+                spacing: 10px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Select Tweaks";
+                    font-size: 28px;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+                AppButton {
+                    text: "Restore Point";
+                    clicked => { root.restore-point(); }
+                }
+                AppButton {
+                    text: "Revert (\{root.selected-count})";
+                    enabled: root.can-revert;
+                    clicked => { root.revert(); }
+                }
+                AppButton {
+                    text: "Run Tweaks (\{root.selected-count})";
+                    primary: true;
+                    enabled: root.selected-count > 0;
+                    clicked => { root.run(); }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 32px;
+                padding-right: 32px;
+                padding-top: 16px;
+                spacing: 12px;
+                alignment: start;
+                AppButton { text: "Select All"; clicked => { root.select-all(); } }
+                AppButton { text: "Clear"; clicked => { root.clear-selection(); } }
+                Text {
+                    text: "\{root.selected-count} selected"
+                        + (root.selected-count > 0 && !root.can-revert ? "  ·  one or more selected tweaks cannot be reverted" : "");
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                Flickable {
+                    x: 32px;
+                    y: 8px;
+                    width: parent.width - 64px;
+                    height: parent.height - 8px;
+                    content-height: list.preferred-height + 20px;
+                    list := VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        for category[ci] in root.categories: CategorySection {
+                            category: category;
+                            expanded: root.expanded[ci];
+                            toggle-expanded => { root.expanded[ci] = !root.expanded[ci]; }
+                            card-toggled(i) => { root.card-toggled(ci, i); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 28px;
+                background: Theme.surface;
+                Text {
+                    x: 20px;
+                    text: root.status-message;
+                    font-size: 10px;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // ── Dialogs ──
+
+    if root.dialog == "progress": Modal {
+        title: root.progress-title;
+        content-width: 420px;
+        close-text: root.progress-finished ? "Done - Close" : "";
+        close => { root.dialog-close(); }
+
+        Rectangle {
+            height: 180px;
+            background: Theme.background;
+            border-radius: 4px;
+            log := Flickable {
+                x: 14px;
+                y: 14px;
+                width: parent.width - 28px;
+                height: parent.height - 28px;
+                content-height: lines.preferred-height;
+                // Keep the newest line in view.
+                changed content-height => {
+                    self.content-y = Math.min(0px, self.height - self.content-height);
+                }
+                lines := VerticalLayout {
+                    width: parent.width;
+                    spacing: 4px;
+                    for line in root.progress-log: Text {
+                        text: line.text;
+                        font-size: 11px;
+                        font-family: "Consolas";
+                        wrap: word-wrap;
+                        color: line.kind == 0 ? Theme.warning : line.kind == 1 ? Theme.accent : line.kind == 2 ? Theme.danger : Theme.text;
+                    }
+                }
+            }
+        }
+        Bar { value: root.progress-value; }
+    }
+
+    if root.dialog == "message": Modal {
+        title: root.message-title;
+        primary-text: root.message-progress >= 0 ? "" : root.message-primary;
+        close-text: root.message-progress >= 0 ? "" : root.message-close;
+        primary => { root.dialog-primary(); }
+        close => { root.dialog-close(); }
+
+        if root.message-body != "": Text {
+            text: root.message-body;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if root.message-progress >= 0: Bar { value: root.message-progress; }
+    }
+
+    if root.dialog == "local-account": Modal {
+        title: "Create Local Account";
+        primary-text: "Create";
+        close-text: "Cancel";
+        primary => { root.dialog-primary(); }
+        close => { root.dialog-close(); }
+
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: root.account-username-missing ? "Username (required)" : "Username"; }
+            LineEdit { text <=> root.account-username; placeholder-text: "e.g. Tom"; }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: "Password"; }
+            LineEdit {
+                text <=> root.account-password;
+                input-type: password;
+                placeholder-text: "Must meet this PC's password policy";
+            }
+        }
+        Rectangle {
+            height: 28px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                CheckMark { y: (parent.height - self.height) / 2; checked: root.account-admin; }
+                Text { text: "Make this account an administrator"; color: Theme.text; vertical-alignment: center; }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.account-admin = !root.account-admin; }
+            }
+        }
+    }
+
+    if root.dialog == "power-action": Modal {
+        title: "Power Plan Manager";
+        primary-text: "Continue";
+        close-text: "Cancel";
+        primary => { root.dialog-primary(); }
+        close => { root.dialog-close(); }
+
+        RadioOption { text: "Create a new power plan"; checked: root.power-action == 0; clicked => { root.power-action = 0; } }
+        RadioOption { text: "Delete a power plan"; checked: root.power-action == 1; clicked => { root.power-action = 1; } }
+    }
+
+    if root.dialog == "power-create": Modal {
+        title: "Create a Power Plan";
+        primary-text: "Create";
+        close-text: "Cancel";
+        primary => { root.dialog-primary(); }
+        close => { root.dialog-close(); }
+
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: "Base plan"; }
+            ComboBox {
+                model: ["Power saving", "Balanced", "Maximum performance", "Ultra performance"];
+                current-index <=> root.power-base;
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: root.power-name-missing ? "Name for the new plan (required)" : "Name for the new plan"; }
+            LineEdit { text <=> root.power-name; }
+        }
+    }
+
+    if root.dialog == "power-delete": Modal {
+        title: "Delete a Power Plan";
+        primary-text: "Delete";
+        close-text: "Cancel";
+        primary-is-default: false;
+        primary => { root.dialog-primary(); }
+        close => { root.dialog-close(); }
+
+        Text {
+            text: "The active plan (marked below) cannot be deleted until you switch to another one.";
+            color: Theme.text;
+            opacity: 0.7;
+            wrap: word-wrap;
+        }
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: "Plan to delete"; }
+            ComboBox {
+                model: root.power-plans;
+                current-index <=> root.power-plan-index;
+            }
+        }
+    }
+
+    if root.dialog == "region": Modal {
+        title: "Device Setup Region";
+        primary-text: "Apply";
+        close-text: "Cancel";
+        primary => { root.dialog-primary(); }
+        close => { root.dialog-close(); }
+
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel { text: root.region-missing ? "Country (pick one from the suggestions)" : "Country"; }
+            LineEdit {
+                text <=> root.region-query;
+                placeholder-text: "Start typing a country name...";
+                edited(text) => { root.region-search(text); }
+            }
+            if root.region-suggestions.length > 0: Rectangle {
+                height: Math.min(root.region-suggestions.length * 30px, 210px) + 8px;
+                background: Theme.surface-raised;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.border;
+                Flickable {
+                    y: 4px;
+                    height: parent.height - 8px;
+                    content-height: root.region-suggestions.length * 30px;
+                    for name[i] in root.region-suggestions: Rectangle {
+                        y: i * 30px;
+                        height: 30px;
+                        background: row-touch.has-hover ? Theme.border : transparent;
+                        Text { x: 12px; text: name; color: Theme.text; vertical-alignment: center; }
+                        row-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.region-pick(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.dialog == "shutdown": Modal {
+        title: "Shutdown & Don't Update";
+        content-width: 380px;
+        primary-text: "Apply";
+        close-text: "Cancel";
+        primary => { root.dialog-primary(); }
+        close => { root.dialog-close(); }
+
+        FieldLabel { text: "Start menu power button options"; }
+        RadioOption {
+            text: "Restore both (Shutdown/Restart and the Update variants)";
+            checked: root.shutdown-mode == 0;
+            clicked => { root.shutdown-mode = 0; }
+        }
+        RadioOption {
+            text: "Update variants only - Windows default";
+            checked: root.shutdown-mode == 1;
+            clicked => { root.shutdown-mode = 1; }
+        }
+        RadioOption {
+            text: "Remove the Update option entirely";
+            checked: root.shutdown-mode == 2;
+            clicked => { root.shutdown-mode = 2; }
+        }
+    }
+}
