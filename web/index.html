@@ -419,6 +419,26 @@
     footer .wrap { padding: 24px 20px; }
     footer nav { margin-left: 0; }
   }
+
+  /* Download split */
+  .dl, .dl-choices { display: contents; }
+  .dl-choices[hidden], .dl-toggle[hidden] { display: none; }
+  .dl-tag { font-family: var(--mono); font-size: 12px; font-weight: 400; opacity: 0.7; }
+  @media (prefers-reduced-motion: no-preference) {
+    .dl-choices:not([hidden]) > * { animation: rise 260ms var(--ease) both; }
+    .dl-choices:not([hidden]) > *:nth-child(2) { animation-delay: 40ms; }
+  }
+  .rust-dialog {
+    max-width: 440px; width: calc(100% - 40px); padding: 0; border-radius: 14px;
+    background: var(--card); color: var(--text); border: 1px solid var(--line-strong);
+  }
+  .rust-dialog-inner { padding: 28px; }
+  .rust-dialog::backdrop { background: rgba(7, 8, 13, 0.7); }
+  .rust-dialog h3 { margin: 0 0 12px; font-size: 20px; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+  .rust-dialog h3 .dl-tag { color: var(--moderate); opacity: 1; }
+  .rust-dialog p { margin: 0 0 12px; color: var(--text-2); font-size: 15px; line-height: 24px; }
+  .rust-dialog .hero-actions { margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr; }
+  .rust-dialog .hero-actions .btn-primary { grid-column: 1 / -1; white-space: normal; }
 </style>
 </head>
 <body>
@@ -488,9 +508,13 @@
         <h1 class="rise">Switch off what Windows won't let you</h1>
         <p class="hero-sub rise">KASPAR is a free Windows app for the settings Microsoft never gave you a button for. Remove Start menu ads, bring back the full right-click menu, keep web results out of search. Every tweak can be undone.</p>
         <div class="hero-actions rise">
-          <a class="btn btn-primary" href="https://github.com/tomandesMSH/KASPAR/releases/latest/download/KASPAR-win-Setup.exe">
-            <svg class="ico"><use href="#i-download"/></svg>Download for Windows
-          </a>
+          <div class="dl">
+            <button type="button" class="btn btn-primary dl-toggle" aria-expanded="false"><svg class="ico"><use href="#i-download"/></svg>Download for Windows</button>
+            <div class="dl-choices" hidden>
+              <a class="btn btn-primary" href="https://github.com/tomandesMSH/KASPAR/releases/latest/download/KASPAR-win-Setup.exe"><svg class="ico"><use href="#i-download"/></svg>KASPAR <span class="dl-tag">stable</span></a>
+              <button type="button" class="btn btn-secondary dl-rust">KASPARust <span class="dl-tag">experimental</span></button>
+            </div>
+          </div>
           <a class="btn btn-secondary" href="https://github.com/tomandesMSH/KASPAR">View on GitHub</a>
         </div>
         <div class="hero-meta mono rise">
@@ -631,7 +655,13 @@
         <p>Free for Windows 10 and 11</p>
       </div>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/tomandesMSH/KASPAR/releases/latest/download/KASPAR-win-Setup.exe"><svg class="ico"><use href="#i-download"/></svg>Download for Windows</a>
+        <div class="dl">
+          <button type="button" class="btn btn-primary dl-toggle" aria-expanded="false"><svg class="ico"><use href="#i-download"/></svg>Download for Windows</button>
+          <div class="dl-choices" hidden>
+            <a class="btn btn-primary" href="https://github.com/tomandesMSH/KASPAR/releases/latest/download/KASPAR-win-Setup.exe"><svg class="ico"><use href="#i-download"/></svg>KASPAR <span class="dl-tag">stable</span></a>
+            <button type="button" class="btn btn-secondary dl-rust">KASPARust <span class="dl-tag">experimental</span></button>
+          </div>
+        </div>
         <a class="btn btn-secondary" href="https://tomandes.eu/KASPARDocs/">Read the docs</a>
       </div>
     </div>
@@ -977,6 +1007,41 @@ fetch("https://api.github.com/repos/tomandesMSH/KASPAR/releases/latest")
     if (setup) document.querySelectorAll("[data-setup-size]").forEach(el => el.textContent = Math.round(setup.size / 1048576) + " MB");
   })
   .catch(() => {});
+</script>
+<dialog class="rust-dialog" id="rust-dialog" aria-labelledby="rust-title">
+  <div class="rust-dialog-inner">
+  <h3 id="rust-title">KASPARust <span class="dl-tag">experimental</span></h3>
+  <p>KASPARust is just KASPAR rewritten in Rust with Claude Code.</p>
+  <p>Be careful with it: I don't really understand Rust, so I can't vouch for every line like I can for the C# version. If you want something reliable, grab the stable KASPAR instead.</p>
+  <div class="hero-actions">
+    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+    <a class="btn btn-secondary" href="https://github.com/tomandesMSH/KASPAR/releases/latest/download/KASPAR-win-Setup.exe" data-close>KASPAR <span class="dl-tag">C#, stable</span></a>
+    <a class="btn btn-primary" href="https://github.com/tomandesMSH/KASPARust/releases" data-close>I understand, take me to the Rust release.</a>
+  </div>
+  </div>
+</dialog>
+
+<script>
+  document.querySelectorAll('.dl').forEach(function (dl) {
+    var toggle = dl.querySelector('.dl-toggle');
+    var choices = dl.querySelector('.dl-choices');
+    toggle.addEventListener('click', function () {
+      toggle.hidden = true;
+      toggle.setAttribute('aria-expanded', 'true');
+      choices.hidden = false;
+      choices.querySelector('a, button').focus();
+    });
+  });
+  (function () {
+    var dlg = document.getElementById('rust-dialog');
+    document.querySelectorAll('.dl-rust').forEach(function (b) {
+      b.addEventListener('click', function () { dlg.showModal(); });
+    });
+    dlg.querySelectorAll('[data-close]').forEach(function (el) {
+      el.addEventListener('click', function () { dlg.close(); });
+    });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  })();
 </script>
 </body>
 </html>
