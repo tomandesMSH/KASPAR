@@ -7,6 +7,15 @@ namespace KASPAR.Services.Tweaks;
 /// </summary>
 internal sealed record RegValue(RegistryHive Hive, string Path, string Name, object Value, object? RevertValue)
 {
+    /// <summary>Overrides the exact comparison for values where only part of the data belongs to the tweak.</summary>
+    public Func<object?, bool>? Matches { get; init; }
+
+    public bool IsApplied(IRegistryReader reader)
+    {
+        var actual = reader.ReadValue(Hive, Path, Name);
+        return Matches?.Invoke(actual) ?? Value.Equals(actual);
+    }
+
     public static RegValue Dword(RegistryHive hive, string path, string name, int value, int? revert) =>
         new(hive, path, name, value, revert);
 
@@ -37,6 +46,25 @@ internal sealed class RegistryTweak(params RegValue[] values)
             {
                 Write(v, v.RevertValue);
             }
+        }
+    }
+
+    /// <summary>
+    /// Compares the registry with the values <see cref="Apply"/> writes; type matters, so a "0" string is not a 0 DWORD.
+    /// A missing or any other value counts as not applied. If anything is unreadable the result is Unknown.
+    /// </summary>
+    public TweakState GetState(IRegistryReader reader)
+    {
+        try
+        {
+            var applied = values.Count(v => v.IsApplied(reader));
+            return applied == 0 ? TweakState.Off
+                : applied == values.Length ? TweakState.On
+                : TweakState.Partial;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return TweakState.Unknown;
         }
     }
 

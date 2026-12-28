@@ -3,6 +3,8 @@ scripts/legacy
 src/KASPAR/bin/
 src/KASPAR/obj/
 src/KASPAR/publish/
+tests/KASPAR.Tests/bin/
+tests/KASPAR.Tests/obj/
 src/KASPAR/Releases/
 *.exe
 *.msi

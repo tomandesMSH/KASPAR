@@ -1,0 +1,71 @@
+using KASPAR.Models;
+using KASPAR.Services;
+using KASPAR.Services.Tweaks;
+using Microsoft.Win32;
+using Xunit;
+
+namespace KASPAR.Tests;
+
+public sealed class AppliedTweakStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+    private string FilePath => Path.Combine(_dir, "sub", "applied.json");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+    }
+
+    private static ScriptDefinition Script(string id, TweakState state) => new()
+    {
+        Id = id, Name = id, Description = "", Tag = ScriptTag.Safe, Detect = _ => state,
+    };
+
+    private static string[] Reverted(AppliedTweakStore store, params ScriptDefinition[] scripts) =>
+        store.FindReverted(scripts, new FakeRegistry()).Select(r => $"{r.Script.Id}@{r.AppliedOnBuild}").ToArray();
+
+    [Fact]
+    public void Reports_only_remembered_tweaks_that_are_off_or_partial()
+    {
+        new AppliedTweakStore(FilePath).Add(["on", "off", "partial", "unknown", "gone-from-catalog"], "1.2");
+
+        var reloaded = new AppliedTweakStore(FilePath);
+        Assert.Equal(["off@1.2", "partial@1.2"], Reverted(reloaded,
+            Script("on", TweakState.On), Script("off", TweakState.Off), Script("partial", TweakState.Partial),
+            Script("unknown", TweakState.Unknown), Script("never-applied", TweakState.Off),
+            Script("never-applied-partial", TweakState.Partial)));
+    }
+
+    [Fact]
+    public void Reapplying_updates_the_build_and_removing_forgets()
+    {
+        var store = new AppliedTweakStore(FilePath);
+        store.Add(["a", "b"], "1");
+        store.Add(["a"], "2");
+        store.Remove(["b"]);
+        Assert.Equal(["a@2"], Reverted(new AppliedTweakStore(FilePath), Script("a", TweakState.Off), Script("b", TweakState.Off)));
+    }
+
+    [Theory]
+    [InlineData("{ broken")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public void Damaged_file_is_treated_as_empty(string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, content);
+        var store = new AppliedTweakStore(FilePath);
+        Assert.Empty(Reverted(store, Script("a", TweakState.Off)));
+        store.Add(["a"], "1");
+        Assert.Single(Reverted(new AppliedTweakStore(FilePath), Script("a", TweakState.Off)));
+    }
+
+    [Fact]
+    public void Build_includes_the_update_revision()
+    {
+        var registry = new FakeRegistry();
+        Assert.DoesNotContain('.', WindowsBuild.Current(registry));
+        registry.Values[(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR")] = 4061;
+        Assert.EndsWith(".4061", WindowsBuild.Current(registry));
+    }
+}
