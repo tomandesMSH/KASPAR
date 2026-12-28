@@ -39,7 +39,7 @@ internal static class TweakLibrary
         RegValue.Dword(HKLM, @"SYSTEM\ControlSet001\Control\FeatureManagement\Overrides\14\3895955085", "EnabledStateOptions", 0, null));
 
     public static readonly RegistryTweak LocalSearch = new(
-        RegValue.Dword(HKCU, @"Software\Policies\Microsoft\Explorer", "DisableSearchBoxSuggestions", 1, null),
+        RegValue.Dword(HKCU, @"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, null),
         RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, null));
 
     public static readonly RegistryTweak AskCopilot = new(
@@ -47,9 +47,19 @@ internal static class TweakLibrary
         RegValue.Str(HKCU, @"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked", "{241F3F77-3B9E-4C64-8E2E-1A7C62C2F1AE}", "", null));
 
     /// <summary>510 is Windows' default Flags bitmask (SKF_AVAILABLE|HOTKEYACTIVE|CONFIRMHOTKEY|...); 506 clears
-    /// just SKF_HOTKEYACTIVE (0x4), so Sticky Keys stays toggleable in Settings but the Shift x5 popup is gone.</summary>
+    /// just SKF_HOTKEYACTIVE (0x4), so Sticky Keys stays toggleable in Settings but the Shift x5 popup is gone.
+    /// Detection checks only that bit, because Windows Settings changes the other flags.</summary>
     public static readonly RegistryTweak StickyKeysHotkey = new(
-        RegValue.Str(HKCU, @"Control Panel\Accessibility\StickyKeys", "Flags", "506", "510"));
+        RegValue.Str(HKCU, @"Control Panel\Accessibility\StickyKeys", "Flags", "506", "510") with
+        {
+            Matches = actual => actual is string s && int.TryParse(s, out var flags) && (flags & 0x4) == 0,
+        });
+
+    /// <summary>What <see cref="ClassicRClickApply"/> writes; used for state detection only.</summary>
+    private static readonly RegistryTweak ClassicRClickValues = new(
+        RegValue.Str(HKCU, $@"{ClassicMenuClsid}\InprocServer32", "", "", null));
+
+    public static TweakState ClassicRClickState(IRegistryReader reader) => ClassicRClickValues.GetState(reader);
 
     /// <summary>Empty InprocServer32 default value under this CLSID makes Explorer use the classic context menu.</summary>
     public static void ClassicRClickApply()

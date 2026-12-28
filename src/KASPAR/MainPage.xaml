@@ -28,24 +28,30 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <CheckBox Grid.Column="0" IsChecked="{x:Bind IsSelected, Mode=OneWay}" IsHitTestVisible="False" VerticalAlignment="Top" />
+                    <CheckBox Grid.Column="0" IsChecked="{x:Bind IsSelected, Mode=OneWay}" IsHitTestVisible="False" MinWidth="0" VerticalAlignment="Top" />
                     <StackPanel Grid.Column="1" Spacing="4">
                         <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="15" Foreground="#E8E8F0" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Description}" FontSize="11" Foreground="#5A5A6A" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Border Grid.Column="2" Background="{x:Bind TagBrush}" Opacity="0.85" CornerRadius="3" Padding="6,2" VerticalAlignment="Top">
-                        <TextBlock Text="{x:Bind TagLabel}" FontSize="9" Foreground="Black" />
-                    </Border>
+                    <StackPanel Grid.Column="2" Spacing="8">
+                        <Border Background="{x:Bind TagBrush}" Opacity="0.85" CornerRadius="3" Padding="6,2" HorizontalAlignment="Right">
+                            <TextBlock Text="{x:Bind TagLabel}" FontSize="9" Foreground="Black" />
+                        </Border>
+                        <TextBlock Text="{x:Bind StateLabel, Mode=OneWay}" Foreground="{x:Bind StateBrush, Mode=OneWay}"
+                                   ToolTipService.ToolTip="{x:Bind StateHint, Mode=OneWay}"
+                                   FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
 
         <DataTemplate x:Key="CategoryTemplate" x:DataType="models:CategoryViewModel">
-            <Expander Margin="0,20,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+            <Expander Margin="0,20,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                      Visibility="{x:Bind HasVisibleScripts, Mode=OneWay}">
                 <Expander.Header>
                     <TextBlock Text="{x:Bind Name}" FontSize="10" Foreground="#5A5A6A" CharacterSpacing="150" VerticalAlignment="Center" />
                 </Expander.Header>
-                <ItemsRepeater ItemsSource="{x:Bind Scripts}" ItemTemplate="{StaticResource ScriptCardTemplate}" Margin="0,12,0,0">
+                <ItemsRepeater ItemsSource="{x:Bind VisibleScripts, Mode=OneWay}" ItemTemplate="{StaticResource ScriptCardTemplate}" Margin="0,12,0,0">
                     <ItemsRepeater.Layout>
                         <UniformGridLayout Orientation="Horizontal" MaximumRowsOrColumns="2" ItemsStretch="Fill"
                                            MinItemWidth="200" MinItemHeight="100"
@@ -103,9 +109,25 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <InfoBar x:Name="AdminWarning" Grid.Row="0" Severity="Warning" IsOpen="False" IsClosable="False"
-                     Title="KASPAR is not running as Administrator."
-                     Message="Some scripts may not work correctly. Restart KASPAR as Administrator for full functionality." />
+            <StackPanel Grid.Row="0">
+                <InfoBar x:Name="AdminWarning" Severity="Warning" IsOpen="False" IsClosable="False"
+                         Title="KASPAR is not running as Administrator."
+                         Message="Some scripts may not work correctly. Restart KASPAR as Administrator for full functionality." />
+                <InfoBar x:Name="RevertedBar" Severity="Warning" IsOpen="False">
+                    <InfoBar.Content>
+                        <StackPanel Spacing="10" Margin="0,0,0,14">
+                            <ScrollViewer MaxHeight="100">
+                                <TextBlock x:Name="RevertedList" TextWrapping="Wrap" />
+                            </ScrollViewer>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Content="Reapply" Click="Reapply_Click" />
+                                <Button Content="Keep as is" Click="KeepReverted_Click"
+                                        ToolTipService.ToolTip="Stop reminding me about these tweaks" />
+                            </StackPanel>
+                        </StackPanel>
+                    </InfoBar.Content>
+                </InfoBar>
+            </StackPanel>
 
             <Grid Grid.Row="1" Margin="32,20,32,0">
                 <Grid.ColumnDefinitions>
@@ -123,11 +145,23 @@
             <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="32,16,32,0" Spacing="12">
                 <Button Content="Select All" Click="SelectAll_Click" />
                 <Button Content="Clear" Click="SelectNone_Click" />
+                <ToggleButton x:Name="OnlyOnToggle" Content="Only enabled" Click="OnlyOn_Click" />
+                <DropDownButton Content="Profile">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="Export enabled tweaks..." Click="ExportProfile_Click" />
+                            <MenuFlyoutItem Text="Import..." Click="ImportProfile_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
                 <TextBlock x:Name="SelectionCountText" Text="0 selected" Foreground="#5A5A6A" VerticalAlignment="Center" Margin="8,0,0,0" />
             </StackPanel>
 
             <ScrollViewer Grid.Row="3" Margin="32,8,32,0">
-                <ItemsControl x:Name="CategoriesList" ItemTemplate="{StaticResource CategoryTemplate}" />
+                <StackPanel>
+                    <TextBlock x:Name="NoneOnText" Text="No enabled tweaks." Foreground="#8A8A9A" Margin="0,20,0,0" Visibility="Collapsed" />
+                    <ItemsControl x:Name="CategoriesList" ItemTemplate="{StaticResource CategoryTemplate}" />
+                </StackPanel>
             </ScrollViewer>
 
             <Grid Grid.Row="4" Background="#141416" Height="28" Padding="20,0">

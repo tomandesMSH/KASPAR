@@ -23,6 +23,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.AdvertisementId.Apply,
                     Revert = TweakLibrary.AdvertisementId.Revert,
+                    Detect = TweakLibrary.AdvertisementId.GetState,
                     DocsAnchor = "disableadvertisementid",
                 },
                 new()
@@ -33,6 +34,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.StartAds.Apply,
                     Revert = TweakLibrary.StartAds.Revert,
+                    Detect = TweakLibrary.StartAds.GetState,
                     DocsAnchor = "startads",
                 },
                 new()
@@ -43,6 +45,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.DynamicSearch.Apply,
                     Revert = TweakLibrary.DynamicSearch.Revert,
+                    Detect = TweakLibrary.DynamicSearch.GetState,
                     DocsAnchor = "disabledynamicsearch",
                 },
                 new()
@@ -70,6 +73,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.ClassicRClickApply,
                     Revert = TweakLibrary.ClassicRClickRevert,
+                    Detect = TweakLibrary.ClassicRClickState,
                     DocsAnchor = "classicrclickmenu",
                 },
                 new()
@@ -80,6 +84,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.DetailedShutdown.Apply,
                     Revert = TweakLibrary.DetailedShutdown.Revert,
+                    Detect = TweakLibrary.DetailedShutdown.GetState,
                     DocsAnchor = "detailedshutdown",
                 },
                 new()
@@ -90,6 +95,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.EndTask.Apply,
                     Revert = TweakLibrary.EndTask.Revert,
+                    Detect = TweakLibrary.EndTask.GetState,
                     DocsAnchor = "endtask",
                 },
                 new()
@@ -100,6 +106,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.DropFileRemove.Apply,
                     Revert = TweakLibrary.DropFileRemove.Revert,
+                    Detect = TweakLibrary.DropFileRemove.GetState,
                     DocsAnchor = "dropfileremove",
                 },
                 new()
@@ -110,6 +117,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.StickyKeysHotkey.Apply,
                     Revert = TweakLibrary.StickyKeysHotkey.Revert,
+                    Detect = TweakLibrary.StickyKeysHotkey.GetState,
                 },
             },
         },
@@ -146,10 +154,12 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.LocalSearch.Apply,
                     Revert = TweakLibrary.LocalSearch.Revert,
+                    Detect = TweakLibrary.LocalSearch.GetState,
                     DocsAnchor = "localsearch",
                 },
                 new()
                 {
+                    // No Detect: Windows Update may rewrite this value itself, so it does not prove what the user chose.
                     Id = "shutdownnoupdate",
                     Name = "Shutdown & Don't Update",
                     Description = "Control whether Windows forces updates on shutdown",
@@ -166,9 +176,11 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.AskCopilot.Apply,
                     Revert = TweakLibrary.AskCopilot.Revert,
+                    Detect = TweakLibrary.AskCopilot.GetState,
                 },
                 new()
                 {
+                    // No Detect: a one-off action; apps and the user move the volume freely afterwards.
                     Id = "micvolume",
                     Name = "Max Microphone Volume",
                     Description = "Sets your microphone volume to 100% and unmutes it",

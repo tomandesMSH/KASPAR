@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
@@ -8,6 +9,7 @@ namespace KASPAR.Models;
 public sealed class ScriptCardViewModel : INotifyPropertyChanged
 {
     private bool _isSelected;
+    private TweakState _state;
 
     public ScriptCardViewModel(ScriptDefinition definition)
     {
@@ -26,6 +28,43 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
         ScriptTag.Moderate => new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xC8, 0x00)),
         _ => new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0x4D, 0x6D)),
     };
+
+    public TweakState State
+    {
+        get => _state;
+        private set
+        {
+            if (_state == value)
+            {
+                return;
+            }
+            _state = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(StateLabel));
+            OnPropertyChanged(nameof(StateBrush));
+            OnPropertyChanged(nameof(StateHint));
+        }
+    }
+
+    public string StateLabel => State.ToString();
+
+    public SolidColorBrush StateBrush => State switch
+    {
+        TweakState.On => new SolidColorBrush(Color.FromArgb(0xFF, 0x3D, 0xDC, 0x84)),
+        TweakState.Partial => new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xA6, 0x40)),
+        _ => new SolidColorBrush(Color.FromArgb(0xFF, 0x8A, 0x8A, 0x9A)),
+    };
+
+    public string StateHint => State switch
+    {
+        TweakState.On => "This tweak is applied.",
+        TweakState.Partial => "Only some of this tweak's settings are in place.",
+        TweakState.Off => "This tweak is not applied.",
+        _ => "The state of this tweak cannot be determined reliably.",
+    };
+
+    /// <summary>Re-reads the state from the registry; never writes.</summary>
+    public void RefreshState(IRegistryReader reader) => State = Definition.GetState(reader);
 
     public bool IsSelected
     {

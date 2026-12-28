@@ -1,8 +1,10 @@
+using KASPAR.Dialogs;
 using KASPAR.Models;
 using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace KASPAR;
 
@@ -13,6 +15,9 @@ public sealed partial class MainPage : Page
     private readonly List<CategoryViewModel> _categories;
     private readonly List<ScriptCardViewModel> _allCards;
     private readonly UpdateService _updateService = new();
+    private readonly IRegistryReader _registry = new SystemRegistryReader();
+    private readonly AppliedTweakStore _applied = new(AppliedTweakStore.DefaultPath);
+    private IReadOnlyList<RevertedTweak> _reverted = [];
 
     public MainPage()
     {
@@ -27,6 +32,9 @@ public sealed partial class MainPage : Page
             .ToList();
         _allCards = _categories.SelectMany(c => c.Scripts).ToList();
 
+        RefreshStates();
+        UpdateRevertedBar();
+        RevertedBar.IsOpen = _reverted.Count > 0;
         CategoriesList.ItemsSource = _categories;
 
         Loaded += MainPage_Loaded;
@@ -36,6 +44,139 @@ public sealed partial class MainPage : Page
     {
         AdminWarning.IsOpen = !AdminService.IsElevated();
         await CheckForUpdatesAsync();
+    }
+
+    // ─── State ──────────────────────────────────────────────────────────────
+
+    private void RefreshStates()
+    {
+        foreach (var card in _allCards)
+        {
+            card.RefreshState(_registry);
+        }
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        foreach (var category in _categories)
+        {
+            category.ApplyFilter(OnlyOnToggle.IsChecked == true);
+        }
+        NoneOnText.Visibility = _categories.Any(c => c.HasVisibleScripts) ? Visibility.Collapsed : Visibility.Visible;
+        UpdateSelectionUi();
+    }
+
+    private void OnlyOn_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyFilter();
+        if (OnlyOnToggle.IsChecked == true)
+        {
+            foreach (var category in _categories)
+            {
+                category.IsExpanded = true;
+            }
+        }
+    }
+
+    // ─── Tweaks undone since the user turned them on ────────────────────────
+
+    /// <summary>Updates the banner's list. Only startup opens the banner; later calls can just shrink or close it.</summary>
+    private void UpdateRevertedBar()
+    {
+        _reverted = _applied.FindReverted(_allCards.Select(c => c.Definition), _registry);
+        RevertedBar.Title = _reverted.Count == 1 ? "Windows reverted 1 tweak" : $"Windows reverted {_reverted.Count} tweaks";
+        RevertedList.Text = string.Join("\n", _reverted.Select(r => $"{r.Script.Name} (turned on in build {r.AppliedOnBuild})"))
+            + $"\nCurrent Windows build: {WindowsBuild.Current(_registry)}";
+        if (_reverted.Count == 0)
+        {
+            RevertedBar.IsOpen = false;
+        }
+    }
+
+    /// <summary>Changes the remembered list and refreshes the banner. Returns a warning if the list could not be saved.</summary>
+    private string UpdateApplied(Action change)
+    {
+        var warning = "";
+        try
+        {
+            change();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            warning = $" (could not save the list of enabled tweaks: {ex.Message})";
+        }
+        UpdateRevertedBar();
+        return warning;
+    }
+
+    private async void Reapply_Click(object sender, RoutedEventArgs e) =>
+        await RunSilentAsync(_reverted.Select(r => r.Script).ToList(), "Reapplying Tweaks...");
+
+    private void KeepReverted_Click(object sender, RoutedEventArgs e) =>
+        StatusMessageText.Text = "Tweaks left as they are." + UpdateApplied(() => _applied.Remove(_reverted.Select(r => r.Script.Id)));
+
+    // ─── Profile export / import ────────────────────────────────────────────
+    // Microsoft.Windows.Storage.Pickers, not Windows.Storage.Pickers: the latter fails in an elevated process.
+
+    private async void ExportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var profile = TweakProfile.FromCurrentState(_allCards.Select(c => c.Definition), _registry);
+        if (profile.Tweaks!.Count == 0)
+        {
+            StatusMessageText.Text = "Nothing to export, no tweaks are on.";
+            return;
+        }
+
+        try
+        {
+            var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
+            {
+                SuggestedFileName = "kaspar-profile",
+                DefaultFileExtension = ".json",
+            };
+            picker.FileTypeChoices.Add("KASPAR profile", [".json"]);
+            var file = await picker.PickSaveFileAsync();
+            if (file is null)
+            {
+                return;
+            }
+
+            await File.WriteAllTextAsync(file.Path, profile.ToJson());
+            StatusMessageText.Text = $"Exported {profile.Tweaks.Count} enabled tweak(s) to {file.Path}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessageText.Text = $"Export failed: {ex.Message}";
+        }
+    }
+
+    private async void ImportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        ProfilePlan plan;
+        try
+        {
+            var picker = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
+            picker.FileTypeFilter.Add(".json");
+            var file = await picker.PickSingleFileAsync();
+            if (file is null)
+            {
+                return;
+            }
+
+            plan = TweakProfile.Parse(await File.ReadAllTextAsync(file.Path))
+                .Plan(_allCards.Select(c => c.Definition), _registry);
+        }
+        catch (Exception ex)
+        {
+            StatusMessageText.Text = $"Import failed: {ex.Message}";
+            return;
+        }
+
+        if (await ImportProfileDialog.ShowAsync(XamlRoot, plan))
+        {
+            await RunSilentAsync(plan.ToTurnOn.Select(t => t.Script).ToList(), "Applying Profile...");
+        }
     }
 
     // ─── Selection ──────────────────────────────────────────────────────────
@@ -51,7 +192,7 @@ public sealed partial class MainPage : Page
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var card in _allCards)
+        foreach (var card in _categories.SelectMany(c => c.VisibleScripts))
         {
             card.IsSelected = true;
         }
@@ -110,13 +251,20 @@ public sealed partial class MainPage : Page
 
         if (silent.Count == 0)
         {
+            RefreshStates();
             return;
         }
 
-        var dialog = new RunProgressDialog(XamlRoot, "Running Scripts...");
+        await RunSilentAsync(silent, "Running Scripts...");
+    }
+
+    private async Task RunSilentAsync(List<ScriptDefinition> silent, string title)
+    {
+        var dialog = new RunProgressDialog(XamlRoot, title);
         _ = dialog.ShowAsync();
 
         int succeeded = 0, failed = 0;
+        var completed = new List<ScriptDefinition>();
         for (var i = 0; i < silent.Count; i++)
         {
             var s = silent[i];
@@ -126,6 +274,7 @@ public sealed partial class MainPage : Page
             if (result.Success)
             {
                 dialog.AddLog($"  {s.Name} - completed", RunProgressDialog.LineStyle.Ok);
+                completed.Add(s);
                 succeeded++;
             }
             else
@@ -142,7 +291,11 @@ public sealed partial class MainPage : Page
         dialog.AddLog(summary, failed == 0 ? RunProgressDialog.LineStyle.Done : RunProgressDialog.LineStyle.Error);
         dialog.Finish();
 
-        StatusMessageText.Text = $"Last run: {succeeded}/{silent.Count} scripts OK";
+        RefreshStates();
+        // Only tweaks confirmed as On are remembered; the rest could never be told apart from a revert by Windows.
+        var turnedOn = completed.Where(s => s.GetState(_registry) == TweakState.On).Select(s => s.Id);
+        var warning = UpdateApplied(() => _applied.Add(turnedOn, WindowsBuild.Current(_registry)));
+        StatusMessageText.Text = $"Last run: {succeeded}/{silent.Count} scripts OK" + warning;
     }
 
     private async void Revert_Click(object sender, RoutedEventArgs e)
@@ -198,8 +351,10 @@ public sealed partial class MainPage : Page
         dialog.AddLog(summary, failed == 0 ? RunProgressDialog.LineStyle.Done : RunProgressDialog.LineStyle.Error);
         dialog.Finish();
 
-        StatusMessageText.Text = $"Last revert: {succeeded}/{toRevert.Count} scripts OK";
-        UpdateSelectionUi();
+        RefreshStates();
+        // Even a failed or timed-out revert means the user no longer wants the tweak, so stop watching it.
+        var warning = UpdateApplied(() => _applied.Remove(toRevert.Select(s => s.Id)));
+        StatusMessageText.Text = $"Last revert: {succeeded}/{toRevert.Count} scripts OK" + warning;
     }
 
     private async void RestorePoint_Click(object sender, RoutedEventArgs e)

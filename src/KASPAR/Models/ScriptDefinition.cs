@@ -1,3 +1,4 @@
+using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 
 namespace KASPAR.Models;
@@ -18,6 +19,9 @@ public sealed class ScriptDefinition
     /// <summary>In-process tweak; null for <see cref="Interactive"/> entries, which show <see cref="Dialog"/> instead.</summary>
     public Action? Apply { get; init; }
     public Action? Revert { get; init; }
+    /// <summary>Read-only state check; left null when the state cannot be determined reliably.</summary>
+    public Func<IRegistryReader, TweakState>? Detect { get; init; }
+    public TweakState GetState(IRegistryReader reader) => Detect?.Invoke(reader) ?? TweakState.Unknown;
     /// <summary>Shows its own dialog and returns the outcome, or null if the user cancelled; only set for <see cref="Interactive"/> entries.</summary>
     public Func<XamlRoot, Task<ScriptResult?>>? Dialog { get; init; }
     public bool Interactive { get; init; }

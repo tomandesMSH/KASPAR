@@ -36,6 +36,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="KASPAR.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
     <!-- Only the WindowsAppSDK components the app uses. The Microsoft.WindowsAppSDK metapackage would also pull in
          .AI, .ML, .Widgets and .Search (onnxruntime, DirectML, ...), ~50 MB the app never loads. -->
