@@ -30,12 +30,55 @@ internal sealed record RegValue(RegistryHive Hive, string Path, string Name, obj
         new(hive, path, name, value, revert);
 }
 
+/// <summary>One registry value of a tweak in words, for the user to read.</summary>
+/// <param name="AfterRevert">What Revert leaves behind once the tweak has been turned on.</param>
+internal sealed record RegistryChange(string Key, string Name, string Now, string WhenOn, string AfterRevert);
+
 /// <summary>A tweak made of plain registry writes; replaces the old winreg-based Python scripts.</summary>
 internal sealed class RegistryTweak(params RegValue[] values)
 {
     public void Apply() => Apply(new SystemRegistry(), OriginalValueStore.Default);
 
     public void Revert() => Revert(new SystemRegistry(), OriginalValueStore.Default);
+
+    public IEnumerable<string> ValueNames => values.Select(v => v.Name);
+
+    /// <summary>Explains what the tweak does to this PC, without changing anything.</summary>
+    public IReadOnlyList<RegistryChange> Describe(IRegistryReader reader, OriginalValueStore originals) =>
+        values.Select(v => Describe(v, reader, originals)).ToList();
+
+    private static RegistryChange Describe(RegValue v, IRegistryReader reader, OriginalValueStore originals)
+    {
+        var root = v.Hive == RegistryHive.LocalMachine ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER";
+        var name = v.Name.Length == 0 ? "(Default)" : v.Name;
+        object? now;
+        bool applied;
+        try
+        {
+            now = reader.ReadValue(v.Hive, v.Path, v.Name);
+            applied = v.IsApplied(reader);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return new RegistryChange($@"{root}\{v.Path}", name, "cannot be read", Format(v.Value), "unknown");
+        }
+
+        var whenOn = applied ? now : v.Merge?.Invoke(now, v.Value) ?? v.Value;
+        // Apply saves the current value unless it is already applied, so that is what a later Revert finds.
+        var saved = applied ? originals.Find(v.Id) : ToSaved(now);
+        var afterRevert = v.Merge is not null ? v.Merge(now, v.RevertValue!)
+            : saved is not null ? saved.Value
+            : v.RevertValue;
+        return new RegistryChange($@"{root}\{v.Path}", name, Format(now), Format(whenOn), Format(afterRevert));
+    }
+
+    private static string Format(object? value) => value switch
+    {
+        null => "not set",
+        int number => number.ToString(),
+        string text => $"\"{text}\"",
+        _ => "other data",
+    };
 
     internal void Apply(IRegistry registry, OriginalValueStore originals)
     {

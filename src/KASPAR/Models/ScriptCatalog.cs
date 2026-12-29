@@ -24,6 +24,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.AdvertisementId.Apply,
                     Revert = TweakLibrary.AdvertisementId.Revert,
                     Detect = TweakLibrary.AdvertisementId.GetState,
+                    RegistryValues = TweakLibrary.AdvertisementId,
                     DocsAnchor = "disableadvertisementid",
                 },
                 new()
@@ -35,6 +36,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.StartAds.Apply,
                     Revert = TweakLibrary.StartAds.Revert,
                     Detect = TweakLibrary.StartAds.GetState,
+                    RegistryValues = TweakLibrary.StartAds,
                     DocsAnchor = "startads",
                 },
                 new()
@@ -46,6 +48,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.DynamicSearch.Apply,
                     Revert = TweakLibrary.DynamicSearch.Revert,
                     Detect = TweakLibrary.DynamicSearch.GetState,
+                    RegistryValues = TweakLibrary.DynamicSearch,
                     DocsAnchor = "disabledynamicsearch",
                 },
                 new()
@@ -74,6 +77,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.ClassicRClickApply,
                     Revert = TweakLibrary.ClassicRClickRevert,
                     Detect = TweakLibrary.ClassicRClickState,
+                    RegistryValues = TweakLibrary.ClassicRClickValues,
                     DocsAnchor = "rmenu",
                 },
                 new()
@@ -85,6 +89,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.DetailedShutdown.Apply,
                     Revert = TweakLibrary.DetailedShutdown.Revert,
                     Detect = TweakLibrary.DetailedShutdown.GetState,
+                    RegistryValues = TweakLibrary.DetailedShutdown,
                     DocsAnchor = "detailedshutdown",
                 },
                 new()
@@ -96,6 +101,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.EndTask.Apply,
                     Revert = TweakLibrary.EndTask.Revert,
                     Detect = TweakLibrary.EndTask.GetState,
+                    RegistryValues = TweakLibrary.EndTask,
                     DocsAnchor = "endtask",
                 },
                 new()
@@ -107,6 +113,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.DropFileRemove.Apply,
                     Revert = TweakLibrary.DropFileRemove.Revert,
                     Detect = TweakLibrary.DropFileRemove.GetState,
+                    RegistryValues = TweakLibrary.DropFileRemove,
                     NeedsRestart = true,
                     DocsAnchor = "dropfileremove",
                 },
@@ -119,6 +126,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.StickyKeysApply,
                     Revert = TweakLibrary.StickyKeysRevert,
                     Detect = TweakLibrary.StickyKeysHotkey.GetState,
+                    RegistryValues = TweakLibrary.StickyKeysHotkey,
                 },
             },
         },
@@ -156,6 +164,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.LocalSearch.Apply,
                     Revert = TweakLibrary.LocalSearch.Revert,
                     Detect = TweakLibrary.LocalSearch.GetState,
+                    RegistryValues = TweakLibrary.LocalSearch,
                     DocsAnchor = "localsearch",
                 },
                 new()
@@ -178,6 +187,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.AskCopilot.Apply,
                     Revert = TweakLibrary.AskCopilot.Revert,
                     Detect = TweakLibrary.AskCopilot.GetState,
+                    RegistryValues = TweakLibrary.AskCopilot,
                     NeedsRestart = true,
                     DocsAnchor = "askcopilotdisable",
                 },

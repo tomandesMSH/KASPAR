@@ -112,8 +112,8 @@ internal static class TweakLibrary
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
     private static extern bool SystemParametersInfo(uint action, uint param, ref StickyKeys keys, uint winIni);
 
-    /// <summary>What <see cref="ClassicRClickApply"/> writes; used for state detection only.</summary>
-    private static readonly RegistryTweak ClassicRClickValues = new(
+    /// <summary>What <see cref="ClassicRClickApply"/> writes; used for state detection and the details only.</summary>
+    public static readonly RegistryTweak ClassicRClickValues = new(
         RegValue.Str(HKCU, $@"{ClassicMenuClsid}\InprocServer32", "", "", null));
 
     public static TweakState ClassicRClickState(IRegistryReader reader) => ClassicRClickValues.GetState(reader);
