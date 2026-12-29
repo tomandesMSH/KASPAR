@@ -1,0 +1,77 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "tests/**", ".github/workflows/build.yml"]
+  pull_request:
+    paths: ["src/**", "tests/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test tests/KASPAR.Tests --logger "console;verbosity=normal"
+        env:
+          # The machine is thrown away afterwards, so the tests may apply the real tweaks to it.
+          KASPAR_SYSTEM_TESTS: 1
+
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish
+        run: dotnet publish src/KASPAR -c Release -r win-x64 -o publish
+      - name: Start the app
+        run: |
+          # A missing XAML file or resource index only shows up as a crash at startup.
+          $app = Start-Process publish/KASPAR.exe -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          do {
+            Start-Sleep -Seconds 1
+            $app.Refresh()
+            if ($app.HasExited) { throw "KASPAR.exe exited with code $($app.ExitCode)" }
+          } until ($app.MainWindowTitle -eq 'KASPAR' -or (Get-Date) -gt $deadline)
+          if ($app.MainWindowTitle -ne 'KASPAR') { throw "No main window, title is '$($app.MainWindowTitle)'" }
+          # The page loads after the window appears.
+          Start-Sleep -Seconds 10
+          $app.Refresh()
+          if ($app.HasExited) { throw "KASPAR.exe exited with code $($app.ExitCode)" }
+      - name: Take a screenshot
+        continue-on-error: true
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
+          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("$PWD/screenshot.png")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: screenshot.png
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KASPAR-win-x64
+          path: publish
+          retention-days: 14
