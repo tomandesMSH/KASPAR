@@ -61,6 +61,17 @@ public class TweakStateTests(ITestOutputHelper output)
         Assert.Equal(expected, TweakLibrary.StickyKeysHotkey.GetState(registry));
     }
 
+    [Theory]
+    [InlineData("511", "506", "507")] // Sticky Keys is switched on and must stay on
+    [InlineData("26", "506", "26")]
+    [InlineData("26", "510", "30")]
+    [InlineData("510", "506", "506")]
+    [InlineData("506", "510", "510")]
+    [InlineData(null, "506", "506")]
+    [InlineData("junk", "510", "510")]
+    public void Sticky_keys_changes_only_the_hotkey_bit(string? current, string target, string expected) =>
+        Assert.Equal(expected, TweakLibrary.MergeStickyKeysFlags(current, target));
+
     [Fact]
     public void Filter_hides_and_deselects_everything_that_is_not_on()
     {

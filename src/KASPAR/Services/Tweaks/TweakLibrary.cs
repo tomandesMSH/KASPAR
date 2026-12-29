@@ -48,12 +48,19 @@ internal static class TweakLibrary
 
     /// <summary>510 is Windows' default Flags bitmask (SKF_AVAILABLE|HOTKEYACTIVE|CONFIRMHOTKEY|...); 506 clears
     /// just SKF_HOTKEYACTIVE (0x4), so Sticky Keys stays toggleable in Settings but the Shift x5 popup is gone.
-    /// Detection checks only that bit, because Windows Settings changes the other flags.</summary>
+    /// Only that bit is checked and changed, because the other flags hold the user's own Sticky Keys settings.</summary>
     public static readonly RegistryTweak StickyKeysHotkey = new(
         RegValue.Str(HKCU, @"Control Panel\Accessibility\StickyKeys", "Flags", "506", "510") with
         {
             Matches = actual => actual is string s && int.TryParse(s, out var flags) && (flags & 0x4) == 0,
+            Merge = MergeStickyKeysFlags,
         });
+
+    /// <summary>Takes SKF_HOTKEYACTIVE from <paramref name="target"/> and every other flag from the current value.</summary>
+    internal static object MergeStickyKeysFlags(object? current, object target) =>
+        current is string s && int.TryParse(s, out var flags)
+            ? ((flags & ~0x4) | (int.Parse((string)target) & 0x4)).ToString()
+            : target;
 
     /// <summary>What <see cref="ClassicRClickApply"/> writes; used for state detection only.</summary>
     private static readonly RegistryTweak ClassicRClickValues = new(

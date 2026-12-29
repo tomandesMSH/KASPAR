@@ -10,6 +10,9 @@ internal sealed record RegValue(RegistryHive Hive, string Path, string Name, obj
     /// <summary>Overrides the exact comparison for values where only part of the data belongs to the tweak.</summary>
     public Func<object?, bool>? Matches { get; init; }
 
+    /// <summary>Combines the current data (null when missing) with the value about to be written, for the same kind of values.</summary>
+    public Func<object?, object, object>? Merge { get; init; }
+
     public bool IsApplied(IRegistryReader reader)
     {
         var actual = reader.ReadValue(Hive, Path, Name);
@@ -72,6 +75,7 @@ internal sealed class RegistryTweak(params RegValue[] values)
     {
         using var baseKey = RegistryKey.OpenBaseKey(v.Hive, RegistryView.Default);
         using var key = baseKey.CreateSubKey(v.Path, writable: true);
+        value = v.Merge?.Invoke(key.GetValue(v.Name), value) ?? value;
         key.SetValue(v.Name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String);
     }
 
