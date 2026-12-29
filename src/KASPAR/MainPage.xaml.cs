@@ -18,7 +18,10 @@ public sealed partial class MainPage : Page
     private readonly UpdateService _updateService = new();
     private readonly IRegistryReader _registry = new SystemRegistryReader();
     private readonly AppliedTweakStore _applied = new(AppliedTweakStore.DefaultPath);
+    private readonly HistoryStore _history = new(HistoryStore.DefaultPath);
     private IReadOnlyList<RevertedTweak> _reverted = [];
+    /// <summary>The categories that were open before a search opened all of them; null while there is no search.</summary>
+    private List<CategoryViewModel>? _openBeforeSearch;
 
     public MainPage()
     {
@@ -61,20 +64,26 @@ public sealed partial class MainPage : Page
 
     private void RefreshStates()
     {
-        foreach (var card in _allCards)
+        foreach (var category in _categories)
         {
-            card.RefreshState(_registry);
+            category.RefreshStates(_registry);
         }
+        OnSummaryText.Text = $"{_categories.Sum(c => c.OnCount)} of {_categories.Sum(c => c.SwitchableCount)} tweaks on";
         ApplyFilter();
     }
 
     private void ApplyFilter()
     {
+        var onlyOn = OnlyOnToggle.IsChecked == true;
+        var search = SearchBox.Text.Trim();
         foreach (var category in _categories)
         {
-            category.ApplyFilter(OnlyOnToggle.IsChecked == true);
+            category.ApplyFilter(onlyOn, search);
         }
-        NoneOnText.Visibility = _categories.Any(c => c.HasVisibleScripts) ? Visibility.Collapsed : Visibility.Visible;
+        NoneVisibleText.Text = search.Length == 0 ? "No enabled tweaks."
+            : onlyOn ? $"No enabled tweaks match \"{search}\"."
+            : $"No tweaks match \"{search}\".";
+        NoneVisibleText.Visibility = _categories.Any(c => c.HasVisibleScripts) ? Visibility.Collapsed : Visibility.Visible;
         UpdateSelectionUi();
     }
 
@@ -88,6 +97,34 @@ public sealed partial class MainPage : Page
                 category.IsExpanded = true;
             }
         }
+    }
+
+    private void Search_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        ApplyFilter();
+        if (!string.IsNullOrWhiteSpace(sender.Text))
+        {
+            _openBeforeSearch ??= _categories.Where(c => c.IsExpanded).ToList();
+            foreach (var category in _categories)
+            {
+                category.IsExpanded = true;
+            }
+        }
+        else if (_openBeforeSearch is not null)
+        {
+            foreach (var category in _categories)
+            {
+                category.IsExpanded = _openBeforeSearch.Contains(category) || OnlyOnToggle.IsChecked == true;
+            }
+            _openBeforeSearch = null;
+        }
+    }
+
+    private void SearchAccelerator_Invoked(
+        Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        SearchBox.Focus(FocusState.Keyboard);
+        args.Handled = true;
     }
 
     // ─── Tweaks undone since the user turned them on ────────────────────────
@@ -236,7 +273,8 @@ public sealed partial class MainPage : Page
         var selected = _allCards.Where(c => c.IsSelected).ToList();
         var count = selected.Count;
 
-        SelectionCountText.Text = $"{count} selected";
+        var hidden = count - _categories.Sum(c => c.VisibleScripts.Count(s => s.IsSelected));
+        SelectionCountText.Text = hidden == 0 ? $"{count} selected" : $"{count} selected ({hidden} hidden)";
         RunButton.Content = $"Run Tweaks ({count})";
         RunButton.IsEnabled = count > 0;
 
@@ -250,9 +288,11 @@ public sealed partial class MainPage : Page
 
     // ─── Run / Revert / Restore ─────────────────────────────────────────────
 
-    private async void Run_Click(object sender, RoutedEventArgs e)
+    private async void Run_Click(object sender, RoutedEventArgs e) =>
+        await RunAsync(_allCards.Where(c => c.IsSelected).Select(c => c.Definition).ToList());
+
+    private async Task RunAsync(List<ScriptDefinition> toRun)
     {
-        var toRun = _allCards.Where(c => c.IsSelected).Select(c => c.Definition).ToList();
         if (toRun.Count == 0)
         {
             return;
@@ -267,6 +307,7 @@ public sealed partial class MainPage : Page
             var result = await s.Dialog!(XamlRoot);
             if (result is not null)
             {
+                _history.Add(s.Name, "Run", result);
                 results.Add(result.Success
                     ? $"{s.Name}: {result.Message}"
                     : $"{s.Name} failed: {result.Message}");
@@ -300,6 +341,7 @@ public sealed partial class MainPage : Page
             var s = silent[i];
             dialog.AddLog($"Running: {s.Name}...", RunProgressDialog.LineStyle.Running);
             var result = await ScriptRunner.RunTweakAsync(s.Apply!);
+            _history.Add(s.Name, "Run", result);
 
             if (result.Success)
             {
@@ -330,10 +372,12 @@ public sealed partial class MainPage : Page
 
     private static string RestartHint(ScriptDefinition s) => s.NeedsRestart ? ", restart the PC to see the change" : "";
 
-    private async void Revert_Click(object sender, RoutedEventArgs e)
+    private async void Revert_Click(object sender, RoutedEventArgs e) =>
+        await RevertAsync(_allCards.Where(c => c.IsSelected && c.Definition.Revert is not null)
+            .Select(c => c.Definition).ToList());
+
+    private async Task RevertAsync(List<ScriptDefinition> toRevert)
     {
-        var toRevert = _allCards.Where(c => c.IsSelected && c.Definition.Revert is not null)
-            .Select(c => c.Definition).ToList();
         if (toRevert.Count == 0)
         {
             return;
@@ -359,6 +403,7 @@ public sealed partial class MainPage : Page
                 }
 
                 var result = await runTask;
+                _history.Add(s.Name, "Revert", result);
                 if (result.Success)
                 {
                     dialog.AddLog($"  {s.Name} - reverted{RestartHint(s)}", RunProgressDialog.LineStyle.Ok);
@@ -372,6 +417,7 @@ public sealed partial class MainPage : Page
             }
             catch (Exception ex)
             {
+                _history.Add(s.Name, "Revert", new ScriptResult(false, ex.Message));
                 dialog.AddLog($"  {s.Name} - error: {ex.Message}", RunProgressDialog.LineStyle.Error);
                 failed++;
             }
@@ -397,11 +443,48 @@ public sealed partial class MainPage : Page
 
         dialog.AddLog("Creating restore point...", RunProgressDialog.LineStyle.Running);
         var result = await ScriptRunner.RunTweakAsync(RestorePoint.Create);
+        _history.Add("Restore point", "Create", result);
         dialog.AddLog(
             result.Success ? "Restore point created successfully." : $"Failed: {result.Message}",
             result.Success ? RunProgressDialog.LineStyle.Ok : RunProgressDialog.LineStyle.Error);
         dialog.SetProgress(100);
         dialog.Finish();
+    }
+
+    // ─── Details / history ──────────────────────────────────────────────────
+
+    /// <summary>A tap on the button would otherwise also reach the card and select it.</summary>
+    private void ScriptDetails_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => e.Handled = true;
+
+    private async void ScriptDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: ScriptCardViewModel card })
+        {
+            return;
+        }
+
+        // The setting may have been changed outside KASPAR since the last refresh.
+        RefreshStates();
+        await WaitForOpenDialogAsync();
+        switch (await TweakDetailsDialog.ShowAsync(XamlRoot, card.Definition, _registry))
+        {
+            case TweakDetailsDialog.Choice.Run:
+                await RunAsync([card.Definition]);
+                break;
+            case TweakDetailsDialog.Choice.Revert:
+                await RevertAsync([card.Definition]);
+                break;
+        }
+    }
+
+    private async void HistoryNav_Click(object sender, RoutedEventArgs e)
+    {
+        await WaitForOpenDialogAsync();
+        if (await HistoryDialog.ShowAsync(XamlRoot, _history.Entries))
+        {
+            _history.Clear();
+            StatusMessageText.Text = "History cleared.";
+        }
     }
 
     // ─── Nav / docs links ───────────────────────────────────────────────────

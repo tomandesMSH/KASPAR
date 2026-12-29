@@ -24,6 +24,7 @@
                     Padding="18" Tapped="ScriptCard_Tapped" Tag="{x:Bind}">
                 <Border.ContextFlyout>
                     <MenuFlyout>
+                        <MenuFlyoutItem Text="What this changes" Tag="{x:Bind}" Click="ScriptDetails_Click" />
                         <MenuFlyoutItem Text="Open documentation" Tag="{x:Bind}" Click="ScriptDocs_Click" />
                     </MenuFlyout>
                 </Border.ContextFlyout>
@@ -40,9 +41,16 @@
                         <TextBlock Text="{x:Bind Description}" FontSize="11" Foreground="#5A5A6A" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="8">
-                        <Border Background="{x:Bind TagBrush}" Opacity="0.85" CornerRadius="3" Padding="6,2" HorizontalAlignment="Right">
-                            <TextBlock Text="{x:Bind TagLabel}" FontSize="9" Foreground="Black" />
-                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                            <Button Width="22" Height="20" Padding="0" Background="Transparent" BorderThickness="0"
+                                    Tag="{x:Bind}" Click="ScriptDetails_Click" Tapped="ScriptDetails_Tapped"
+                                    AutomationProperties.Name="{x:Bind DetailsLabel}" ToolTipService.ToolTip="What this changes">
+                                <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="#8A8A9A" />
+                            </Button>
+                            <Border Background="{x:Bind TagBrush}" Opacity="0.85" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind TagLabel}" FontSize="9" Foreground="Black" />
+                            </Border>
+                        </StackPanel>
                         <TextBlock Text="{x:Bind StateLabel, Mode=OneWay}" Foreground="{x:Bind StateBrush, Mode=OneWay}"
                                    ToolTipService.ToolTip="{x:Bind StateHint, Mode=OneWay}"
                                    FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
@@ -55,7 +63,10 @@
             <Expander Margin="0,20,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
                       Visibility="{x:Bind HasVisibleScripts, Mode=OneWay}">
                 <Expander.Header>
-                    <TextBlock Text="{x:Bind Name}" FontSize="10" Foreground="#5A5A6A" CharacterSpacing="150" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="14">
+                        <TextBlock Text="{x:Bind Name}" FontSize="10" Foreground="#5A5A6A" CharacterSpacing="150" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Bind OnSummary, Mode=OneWay}" FontSize="11" Foreground="#8A8A9A" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Expander.Header>
                 <ItemsRepeater ItemsSource="{x:Bind VisibleScripts, Mode=OneWay}" ItemTemplate="{StaticResource ScriptCardTemplate}" Margin="0,12,0,0">
                     <ItemsRepeater.Layout>
@@ -90,6 +101,8 @@
             <StackPanel Grid.Row="1" Padding="12,16" Spacing="4">
                 <Button Content="Scripts" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                         Background="#1F3A40" Foreground="#04A2CC" BorderThickness="0" IsHitTestVisible="False" />
+                <Button Content="History" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="HistoryNav_Click" />
                 <Button Content="About KASPAR" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                         Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="AboutNav_Click" />
                 <Button Content="Documentation" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -108,6 +121,7 @@
         <!-- Main -->
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -140,7 +154,10 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="Select Tweaks" FontSize="28" FontWeight="Bold" Foreground="#E8E8F0" />
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Select Tweaks" FontSize="28" FontWeight="Bold" Foreground="#E8E8F0" />
+                    <TextBlock x:Name="OnSummaryText" FontSize="12" Foreground="#8A8A9A" />
+                </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
                     <Button x:Name="RestoreButton" Content="Restore Point" Click="RestorePoint_Click" />
                     <Button x:Name="RevertButton" Content="Revert (0)" IsEnabled="False" Click="Revert_Click" />
@@ -148,7 +165,15 @@
                 </StackPanel>
             </Grid>
 
-            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="32,16,32,0" Spacing="12">
+            <AutoSuggestBox x:Name="SearchBox" Grid.Row="2" Margin="32,14,32,0" QueryIcon="Find"
+                            PlaceholderText="Search tweaks (Ctrl+F)" AutomationProperties.Name="Search tweaks"
+                            TextChanged="Search_TextChanged">
+                <AutoSuggestBox.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchAccelerator_Invoked" />
+                </AutoSuggestBox.KeyboardAccelerators>
+            </AutoSuggestBox>
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="32,12,32,0" Spacing="12">
                 <Button Content="Select All" Click="SelectAll_Click" />
                 <Button Content="Clear" Click="SelectNone_Click" />
                 <ToggleButton x:Name="OnlyOnToggle" Content="Only enabled" Click="OnlyOn_Click" />
@@ -163,14 +188,14 @@
                 <TextBlock x:Name="SelectionCountText" Text="0 selected" Foreground="#5A5A6A" VerticalAlignment="Center" Margin="8,0,0,0" />
             </StackPanel>
 
-            <ScrollViewer Grid.Row="3" Margin="32,8,32,0">
+            <ScrollViewer Grid.Row="4" Margin="32,8,32,0">
                 <StackPanel>
-                    <TextBlock x:Name="NoneOnText" Text="No enabled tweaks." Foreground="#8A8A9A" Margin="0,20,0,0" Visibility="Collapsed" />
+                    <TextBlock x:Name="NoneVisibleText" Foreground="#8A8A9A" Margin="0,20,0,0" Visibility="Collapsed" />
                     <ItemsControl x:Name="CategoriesList" ItemTemplate="{StaticResource CategoryTemplate}" />
                 </StackPanel>
             </ScrollViewer>
 
-            <Grid Grid.Row="4" Background="#141416" Height="28" Padding="20,0">
+            <Grid Grid.Row="5" Background="#141416" Height="28" Padding="20,0">
                 <TextBlock x:Name="StatusMessageText" Text="KASPAR ready." Foreground="#5A5A6A" FontSize="10" VerticalAlignment="Center" />
             </Grid>
         </Grid>
