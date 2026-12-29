@@ -338,7 +338,8 @@ public sealed partial class MainPage : Page
             try
             {
                 var runTask = ScriptRunner.RunTweakAsync(s.Revert!);
-                var completed = await Task.WhenAny(runTask, Task.Delay(TimeSpan.FromSeconds(10)));
+                // Longer than the 15 s the classic menu tweak may spend waiting for Explorer to close.
+                var completed = await Task.WhenAny(runTask, Task.Delay(TimeSpan.FromSeconds(20)));
 
                 if (completed != runTask)
                 {
