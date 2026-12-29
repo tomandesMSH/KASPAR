@@ -717,8 +717,8 @@ const CATALOG = [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "TaskbarEndTask", DW, "1", "deleted") ] },
     { id: "dropfileremove", app: "Remove Drop File prompt", appDesc: "Disable drag-and-drop window",
       name: "Remove drop file prompt", desc: "Turns off the drag-and-drop share window that appears at the top of the screen.", tag: "Safe", docs: "dropfileremove", writes: [
-      r(HKLM, "SYSTEM\\ControlSet001\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledState", DW, "1", "deleted"),
-      r(HKLM, "SYSTEM\\ControlSet001\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledStateOptions", DW, "0", "deleted") ] },
+      r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledState", DW, "1", "deleted"),
+      r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledStateOptions", DW, "0", "deleted") ] },
     { id: "stickykeys", app: "Disable Sticky Keys Shortcut", appDesc: "Stops the Shift x5 popup from enabling Sticky Keys",
       name: "Disable Sticky Keys shortcut", desc: "Stops Shift pressed five times from popping up Sticky Keys. Sticky Keys itself stays available in Settings.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Control Panel\\Accessibility\\StickyKeys", "Flags", SZ, "\"506\"", "\"510\"") ] },

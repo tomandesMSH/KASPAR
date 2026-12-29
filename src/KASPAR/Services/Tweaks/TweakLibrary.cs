@@ -35,8 +35,8 @@ internal static class TweakLibrary
         RegValue.Dword(HKCU, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", 1, null));
 
     public static readonly RegistryTweak DropFileRemove = new(
-        RegValue.Dword(HKLM, @"SYSTEM\ControlSet001\Control\FeatureManagement\Overrides\14\3895955085", "EnabledState", 1, null),
-        RegValue.Dword(HKLM, @"SYSTEM\ControlSet001\Control\FeatureManagement\Overrides\14\3895955085", "EnabledStateOptions", 0, null));
+        RegValue.Dword(HKLM, @"SYSTEM\CurrentControlSet\Control\FeatureManagement\Overrides\14\3895955085", "EnabledState", 1, null),
+        RegValue.Dword(HKLM, @"SYSTEM\CurrentControlSet\Control\FeatureManagement\Overrides\14\3895955085", "EnabledStateOptions", 0, null));
 
     public static readonly RegistryTweak LocalSearch = new(
         RegValue.Dword(HKCU, @"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, null),
