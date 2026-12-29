@@ -146,4 +146,37 @@ public sealed class OriginalValueTests : IDisposable
         TweakLibrary.StickyKeysHotkey.Revert(_registry, Store());
         Assert.Equal("511", _registry.Values[flags]);
     }
+
+    private sealed class FakeMicrophone(string id) : IMicrophone
+    {
+        public string Id => id;
+        public float Level { get; set; }
+        public bool Muted { get; set; }
+    }
+
+    [Theory]
+    [InlineData(0.42f, false)]
+    [InlineData(0.42f, true)]
+    [InlineData(1f, true)]
+    [InlineData(1f, false)]
+    [InlineData(0f, false)]
+    public void Microphone_gets_its_earlier_volume_back(float level, bool muted)
+    {
+        var mic = new FakeMicrophone("a") { Level = level, Muted = muted };
+        MicrophoneVolume.Apply(mic, Store());
+        MicrophoneVolume.Apply(mic, Store());
+        Assert.Equal((1f, false), (mic.Level, mic.Muted));
+
+        MicrophoneVolume.Revert(mic, Store());
+        Assert.Equal((level, muted), (mic.Level, mic.Muted));
+    }
+
+    [Fact]
+    public void Microphone_volume_is_saved_per_device()
+    {
+        MicrophoneVolume.Apply(new FakeMicrophone("a") { Level = 0.3f }, Store());
+        var other = new FakeMicrophone("b") { Level = 0.8f, Muted = true };
+        MicrophoneVolume.Revert(other, Store());
+        Assert.Equal((0f, false), (other.Level, other.Muted));
+    }
 }
