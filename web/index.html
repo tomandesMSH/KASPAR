@@ -690,7 +690,7 @@ const r = (hive, path, name, type, set, rev) => ({ hive, path, name, type, set, 
 const CATALOG = [
   { app: "Privacy & Ads", name: "Privacy and ads", open: true, items: [
     { id: "disableadid", app: "Disable Advertisement ID", appDesc: "Stops Windows from using your ad targeting ID",
-      name: "Disable Advertisement ID", desc: "Stops Windows from using your ad targeting ID, tailored experiences and suggested content, and sets telemetry to its lowest level.", tag: "Safe", docs: null, writes: [
+      name: "Disable Advertisement ID", desc: "Stops Windows from using your ad targeting ID, tailored experiences and suggested content, and sets telemetry to its lowest level.", tag: "Safe", docs: "disableadvertisementid", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", DW, "0", "1"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", DW, "0", "1"),
       r(HKCU, CDM, "SubscribedContent-338393Enabled", DW, "0", "1"),
