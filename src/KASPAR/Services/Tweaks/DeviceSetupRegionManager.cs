@@ -11,7 +11,8 @@ internal static class DeviceSetupRegionManager
     private const string UserGeoPath = @"Control Panel\International\Geo";
     private const string DeviceRegionPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Control Panel\DeviceRegion";
 
-    public static void Apply(CountryRegion country)
+    /// <summary>Returns false if only the user region was changed, because the device setup region needs admin rights.</summary>
+    public static bool Apply(CountryRegion country)
     {
         using (var key = Registry.CurrentUser.CreateSubKey(UserGeoPath, writable: true)
             ?? throw new InvalidOperationException($@"Could not open HKCU\{UserGeoPath}."))
@@ -25,11 +26,11 @@ internal static class DeviceSetupRegionManager
         {
             using var deviceKey = Registry.LocalMachine.OpenSubKey(DeviceRegionPath, writable: true);
             deviceKey?.DeleteValue("DeviceRegion", throwOnMissingValue: false);
+            return true;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
         {
-            // The user region above still applied; only the device setup region needs admin rights,
-            // same caveat the old script printed.
+            return false;
         }
     }
 }

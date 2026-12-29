@@ -67,8 +67,9 @@ internal static class DeviceSetupRegionDialog
 
         try
         {
-            DeviceSetupRegionManager.Apply(country);
-            return new ScriptResult(true, $"Region set to {country.Name}. Some apps may need a sign-out/restart to see it.");
+            return DeviceSetupRegionManager.Apply(country)
+                ? new ScriptResult(true, $"Region set to {country.Name}. Some apps may need a sign-out/restart to see it.")
+                : new ScriptResult(false, $"only your user region was set to {country.Name}. Run KASPAR as administrator to change the device setup region.");
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
         {
