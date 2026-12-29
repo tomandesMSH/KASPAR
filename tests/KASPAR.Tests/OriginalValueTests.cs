@@ -1,0 +1,149 @@
+using KASPAR.Services;
+using KASPAR.Services.Tweaks;
+using Microsoft.Win32;
+using Xunit;
+
+namespace KASPAR.Tests;
+
+public sealed class OriginalValueTests : IDisposable
+{
+    private const RegistryHive HKCU = RegistryHive.CurrentUser;
+    private const RegistryHive HKLM = RegistryHive.LocalMachine;
+
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+    private readonly FakeRegistry _registry = new();
+    private string FilePath => Path.Combine(_dir, "sub", "original.json");
+
+    /// <summary>A new instance each time, like after a restart of the app.</summary>
+    private OriginalValueStore Store() => new(FilePath);
+
+    private static readonly RegistryTweak Tweak = new(
+        RegValue.Dword(HKCU, "K", "WithDefault", 0, 1),
+        RegValue.Dword(HKLM, "K", "Policy", 0, null),
+        RegValue.Str(HKCU, "K", "Text", "", null));
+
+    private object? this[RegistryHive hive, string name]
+    {
+        get => _registry.Values.GetValueOrDefault((hive, "K", name));
+        set => _registry.Values[(hive, "K", name)] = value!;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+    }
+
+    [Fact]
+    public void Revert_puts_the_users_own_values_back()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        this[HKLM, "Policy"] = 1;
+        this[HKCU, "Text"] = "mine";
+
+        Tweak.Apply(_registry, Store());
+        Assert.Equal(TweakState.On, Tweak.GetState(_registry));
+
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(7, this[HKCU, "WithDefault"]);
+        Assert.Equal(1, this[HKLM, "Policy"]);
+        Assert.Equal("mine", this[HKCU, "Text"]);
+    }
+
+    [Fact]
+    public void Revert_deletes_values_that_did_not_exist()
+    {
+        Tweak.Apply(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        Assert.Empty(_registry.Values);
+    }
+
+    [Fact]
+    public void Applying_twice_keeps_the_first_original()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        Tweak.Apply(_registry, Store());
+        Tweak.Apply(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(7, this[HKCU, "WithDefault"]);
+    }
+
+    [Fact]
+    public void Applying_again_after_a_change_remembers_the_newer_value()
+    {
+        this[HKLM, "Policy"] = 1;
+        Tweak.Apply(_registry, Store());
+        this[HKLM, "Policy"] = 3;
+        Tweak.Apply(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(3, this[HKLM, "Policy"]);
+    }
+
+    [Theory]
+    [InlineData(null)] // applied by a version that did not save anything
+    [InlineData("{ broken")]
+    [InlineData("null")]
+    [InlineData("""{ "CurrentUser\\K\\WithDefault": null }""")]
+    public void Without_a_saved_value_the_default_is_used(string? file)
+    {
+        if (file is not null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, file);
+        }
+        this[HKCU, "WithDefault"] = 0;
+        this[HKLM, "Policy"] = 0;
+
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(1, this[HKCU, "WithDefault"]);
+        Assert.Null(this[HKLM, "Policy"]);
+    }
+
+    [Fact]
+    public void Reverting_forgets_the_saved_values()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        Tweak.Apply(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        this[HKCU, "WithDefault"] = 0; // turned on again, but not by KASPAR
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(1, this[HKCU, "WithDefault"]);
+    }
+
+    [Fact]
+    public void Data_of_another_type_is_not_saved()
+    {
+        this[HKCU, "WithDefault"] = new byte[] { 1 };
+        Tweak.Apply(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(1, this[HKCU, "WithDefault"]);
+    }
+
+    [Fact]
+    public void Nothing_changes_when_the_originals_cannot_be_saved()
+    {
+        File.WriteAllText(_dir, ""); // a file where the folder should be
+        try
+        {
+            this[HKCU, "WithDefault"] = 7;
+            Assert.Throws<IOException>(() => Tweak.Apply(_registry, Store()));
+            Assert.Equal(7, this[HKCU, "WithDefault"]);
+            Assert.Single(_registry.Values);
+        }
+        finally
+        {
+            File.Delete(_dir);
+        }
+    }
+
+    [Fact]
+    public void Sticky_keys_keeps_flags_changed_while_the_tweak_was_on()
+    {
+        var flags = (HKCU, @"Control Panel\Accessibility\StickyKeys", "Flags");
+        _registry.Values[flags] = "510";
+        TweakLibrary.StickyKeysHotkey.Apply(_registry, Store());
+        Assert.Equal("506", _registry.Values[flags]);
+        _registry.Values[flags] = "507"; // Sticky Keys switched on in Settings
+        TweakLibrary.StickyKeysHotkey.Revert(_registry, Store());
+        Assert.Equal("511", _registry.Values[flags]);
+    }
+}
