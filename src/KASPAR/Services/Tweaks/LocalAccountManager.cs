@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 
 namespace KASPAR.Services.Tweaks;
 
@@ -9,7 +10,7 @@ internal static class LocalAccountManager
 {
     private const int UserPrivUser = 1;
     private const int UserFlagScript = 0x0001;
-    private const string AdministratorsGroup = "Administrators";
+    private const int ErrorMemberInAlias = 1378;
 
     public static void Create(string username, string password, bool asAdmin)
     {
@@ -31,18 +32,32 @@ internal static class LocalAccountManager
             throw new InvalidOperationException(DescribeUserError(status, paramError));
         }
 
-        if (!asAdmin)
+        // Unlike `net user /add`, NetUserAdd puts the account in no local group, and Windows does not offer
+        // such an account on the sign-in screen.
+        AddToGroup(username, WellKnownSidType.BuiltinUsersSid);
+        if (asAdmin)
         {
-            return;
+            AddToGroup(username, WellKnownSidType.BuiltinAdministratorsSid);
         }
+    }
 
+    private static void AddToGroup(string username, WellKnownSidType groupSid)
+    {
+        var group = LocalGroupName(groupSid);
         var member = new LocalGroupMembersInfo3 { lgrmi3_domainandname = username };
-        var groupStatus = NetLocalGroupAddMembers(null, AdministratorsGroup, 3, ref member, 1);
-        if (groupStatus != 0)
+        var status = NetLocalGroupAddMembers(null, group, 3, ref member, 1);
+        if (status != 0 && status != ErrorMemberInAlias)
         {
             throw new InvalidOperationException(
-                $"The account was created, but could not be added to Administrators: {DescribeGroupError(groupStatus)}");
+                $"The account was created, but could not be added to {group}: {DescribeGroupError(status)}");
         }
+    }
+
+    /// <summary>Built-in group names are translated ("Administratoren" on German Windows), so look them up by SID.</summary>
+    private static string LocalGroupName(WellKnownSidType groupSid)
+    {
+        var account = new SecurityIdentifier(groupSid, null).Translate(typeof(NTAccount)).Value;
+        return account[(account.IndexOf('\\') + 1)..]; // drop the "BUILTIN\" prefix
     }
 
     private static string DescribeUserError(int status, int paramError) => status switch
@@ -58,8 +73,7 @@ internal static class LocalAccountManager
     private static string DescribeGroupError(int status) => status switch
     {
         5 => "access denied.",
-        1378 => "the account is already an administrator.",
-        1376 => "the Administrators group does not exist on this computer.",
+        1376 => "the group does not exist on this computer.",
         _ => $"NetLocalGroupAddMembers error {status}.",
     };
 
