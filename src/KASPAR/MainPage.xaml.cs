@@ -4,6 +4,7 @@ using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 
 namespace KASPAR;
@@ -387,6 +388,13 @@ public sealed partial class MainPage : Page
         if (update is null)
         {
             return;
+        }
+
+        // The check takes a while on a slow connection. If the user opened a dialog meanwhile, wait for it to close:
+        // WinUI throws when a second ContentDialog is shown, and here that would close the app.
+        while (VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is ContentDialog))
+        {
+            await Task.Delay(500);
         }
 
         var confirmDownload = new ContentDialog
