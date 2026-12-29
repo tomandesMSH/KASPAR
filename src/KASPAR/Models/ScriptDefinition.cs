@@ -25,5 +25,6 @@ public sealed class ScriptDefinition
     /// <summary>Shows its own dialog and returns the outcome, or null if the user cancelled; only set for <see cref="Interactive"/> entries.</summary>
     public Func<XamlRoot, Task<ScriptResult?>>? Dialog { get; init; }
     public bool Interactive { get; init; }
+    /// <summary>The tweak's section in scripts.html of the documentation; null if it has none.</summary>
     public string? DocsAnchor { get; init; }
 }

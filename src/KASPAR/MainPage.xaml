@@ -22,6 +22,11 @@
                     BorderBrush="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource CardBorderBrushConverter}}"
                     BorderThickness="1" CornerRadius="10"
                     Padding="18" Tapped="ScriptCard_Tapped" Tag="{x:Bind}">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Open documentation" Tag="{x:Bind}" Click="ScriptDocs_Click" />
+                    </MenuFlyout>
+                </Border.ContextFlyout>
                 <Grid ColumnSpacing="14">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />

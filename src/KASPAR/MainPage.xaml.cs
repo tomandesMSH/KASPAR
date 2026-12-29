@@ -396,6 +396,13 @@ public sealed partial class MainPage : Page
 
     private void AboutNav_Click(object sender, RoutedEventArgs e) => DocsLauncher.OpenExternal($"{DocsBase}about.html");
     private void DocsNav_Click(object sender, RoutedEventArgs e) => DocsLauncher.OpenExternal($"{DocsBase}index.html");
+    private void ScriptDocs_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: ScriptCardViewModel card })
+        {
+            DocsLauncher.OpenExternal($"{DocsBase}scripts.html#{card.Definition.DocsAnchor}");
+        }
+    }
     private void GitHubNav_Click(object sender, RoutedEventArgs e) => DocsLauncher.OpenExternal("https://github.com/tomandesmsh/KASPAR");
     private void BugNav_Click(object sender, RoutedEventArgs e) => DocsLauncher.OpenExternal($"{DocsBase}bug.html");
     private void SuggestionsNav_Click(object sender, RoutedEventArgs e) => DocsLauncher.OpenExternal("https://forms.gle/pxvZQtuw6dKZWEZv8");

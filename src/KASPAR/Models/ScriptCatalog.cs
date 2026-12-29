@@ -74,7 +74,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.ClassicRClickApply,
                     Revert = TweakLibrary.ClassicRClickRevert,
                     Detect = TweakLibrary.ClassicRClickState,
-                    DocsAnchor = "classicrclickmenu",
+                    DocsAnchor = "rmenu",
                 },
                 new()
                 {
@@ -177,6 +177,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.AskCopilot.Apply,
                     Revert = TweakLibrary.AskCopilot.Revert,
                     Detect = TweakLibrary.AskCopilot.GetState,
+                    DocsAnchor = "askcopilotdisable",
                 },
                 new()
                 {
@@ -187,6 +188,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = () => MicrophoneVolume.Set(1.0f),
                     Revert = () => MicrophoneVolume.Set(0.0f),
+                    DocsAnchor = "micvolume",
                 },
             },
         },
