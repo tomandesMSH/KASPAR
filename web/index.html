@@ -641,7 +641,7 @@
         </div>
       </div>
       <div class="facts">
-        <div class="fact"><h4>Reversible</h4><p>Registry tweaks put back the Windows default value, or delete the value if Windows had none.</p></div>
+        <div class="fact"><h4>Reversible</h4><p>Registry tweaks put back the value you had before. If KASPAR does not know it, they use the Windows default.</p></div>
         <div class="fact"><h4>Updates itself</h4><p>The only thing KASPAR connects to is GitHub, to check for a new release.</p></div>
         <div class="fact"><h4>Open source</h4><p>Written in C# with WinUI 3 and released under the MIT license. Read every line on GitHub.</p></div>
       </div>
@@ -742,7 +742,7 @@ const CATALOG = [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}", SZ, "\"\"", "deleted"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{241F3F77-3B9E-4C64-8E2E-1A7C62C2F1AE}", SZ, "\"\"", "deleted") ] },
     { id: "micvolume", app: "Max Microphone Volume", appDesc: "Sets your microphone volume to 100% and unmutes it",
-      name: "Max microphone volume", desc: "Sets your default microphone to 100% and unmutes it.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert sets the volume to 0%." },
+      name: "Max microphone volume", desc: "Sets your default microphone to 100% and unmutes it.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, or sets it to 0% if KASPAR does not know it." },
   ]},
 ];
 
@@ -976,7 +976,7 @@ function select(i) {
   const { it, cat } = rows[i];
   rows.forEach((x, k) => { x.b.setAttribute("aria-selected", k === i); x.b.tabIndex = k === i ? 0 : -1; });
   const body = it.writes
-    ? it.writes.map(w => `<div class="w-entry"><div class="path"><span class="hive">${w.hive}</span>\\${esc(w.path)}</div><div class="val"><span class="k">${esc(w.name)}</span><span class="t">${w.type}</span><span><span class="set">${esc(w.set)}</span> <span class="rev">· revert ${esc(w.rev)}</span></span></div></div>`).join("")
+    ? it.writes.map(w => `<div class="w-entry"><div class="path"><span class="hive">${w.hive}</span>\\${esc(w.path)}</div><div class="val"><span class="k">${esc(w.name)}</span><span class="t">${w.type}</span><span><span class="set">${esc(w.set)}</span> <span class="rev">· default ${esc(w.rev)}</span></span></div></div>`).join("")
     : "";
   const note = it.note ? `<div class="note">${esc(it.note)}</div>` : "";
   const n = it.writes ? it.writes.length : 0;
