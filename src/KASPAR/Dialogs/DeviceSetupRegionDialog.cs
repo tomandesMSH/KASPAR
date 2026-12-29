@@ -30,7 +30,7 @@ internal static class DeviceSetupRegionDialog
             var query = sender.Text.Trim();
             sender.ItemsSource = query.Length == 0
                 ? Array.Empty<CountryRegion>()
-                : CountryRegions.All.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(15).ToList();
+                : CountryRegions.Search(query).Take(15).ToList();
         };
 
         searchBox.SuggestionChosen += (sender, args) =>
