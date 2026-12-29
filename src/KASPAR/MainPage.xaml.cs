@@ -412,10 +412,21 @@ public sealed partial class MainPage : Page
         };
         var showTask = progressDialog.ShowAsync();
 
-        await _updateService.DownloadUpdatesAsync(update, percent =>
-            DispatcherQueue.TryEnqueue(() => progressBar.Value = percent));
-
-        progressDialog.Hide();
+        try
+        {
+            await _updateService.DownloadUpdatesAsync(update, percent =>
+                DispatcherQueue.TryEnqueue(() => progressBar.Value = percent));
+        }
+        catch (Exception ex)
+        {
+            // The caller is an async void event handler, so an escaping exception would close the app.
+            StatusMessageText.Text = $"Update download failed: {ex.Message}";
+            return;
+        }
+        finally
+        {
+            progressDialog.Hide();
+        }
 
         var confirmRestart = new ContentDialog
         {
