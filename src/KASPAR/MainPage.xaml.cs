@@ -174,6 +174,8 @@ public sealed partial class MainPage : Page
             return;
         }
 
+        // The update prompt may have appeared while the file picker was open.
+        await WaitForOpenDialogAsync();
         if (await ImportProfileDialog.ShowAsync(XamlRoot, plan))
         {
             await RunSilentAsync(plan.ToTurnOn.Select(t => t.Script).ToList(), "Applying Profile...");
@@ -382,6 +384,15 @@ public sealed partial class MainPage : Page
 
     // ─── Updater ────────────────────────────────────────────────────────────
 
+    /// <summary>WinUI throws when a second ContentDialog is shown, and in an async void handler that would close the app.</summary>
+    private async Task WaitForOpenDialogAsync()
+    {
+        while (VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is ContentDialog))
+        {
+            await Task.Delay(500);
+        }
+    }
+
     private async Task CheckForUpdatesAsync()
     {
         var update = await _updateService.CheckForUpdatesAsync();
@@ -390,12 +401,8 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        // The check takes a while on a slow connection. If the user opened a dialog meanwhile, wait for it to close:
-        // WinUI throws when a second ContentDialog is shown, and here that would close the app.
-        while (VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is ContentDialog))
-        {
-            await Task.Delay(500);
-        }
+        // The check takes a while on a slow connection, so the user may have opened a dialog meanwhile.
+        await WaitForOpenDialogAsync();
 
         var confirmDownload = new ContentDialog
         {
@@ -418,6 +425,9 @@ public sealed partial class MainPage : Page
             Title = "Downloading Update...",
             Content = progressBar,
         };
+        // Esc would close it mid-download, and the restart prompt could then collide with another dialog.
+        var downloading = true;
+        progressDialog.Closing += (_, args) => args.Cancel = downloading;
         var showTask = progressDialog.ShowAsync();
 
         try
@@ -433,6 +443,7 @@ public sealed partial class MainPage : Page
         }
         finally
         {
+            downloading = false;
             progressDialog.Hide();
         }
 
@@ -440,12 +451,23 @@ public sealed partial class MainPage : Page
         {
             XamlRoot = XamlRoot,
             Title = "Update downloaded.",
-            Content = "KASPAR will restart and install the update now.",
+            Content = "KASPAR needs to restart to install the update.",
             PrimaryButtonText = "Restart Now",
+            CloseButtonText = "Later",
             DefaultButton = ContentDialogButton.Primary,
         };
-        await confirmRestart.ShowAsync();
+        if (await confirmRestart.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
 
-        _updateService.ApplyUpdatesAndRestart(update);
+        try
+        {
+            _updateService.ApplyUpdatesAndRestart(update);
+        }
+        catch (Exception ex)
+        {
+            StatusMessageText.Text = $"Update failed: {ex.Message}";
+        }
     }
 }
