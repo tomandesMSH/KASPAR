@@ -24,6 +24,7 @@ public sealed class RunProgressDialog
     private readonly StackPanel _logPanel;
     private readonly ScrollViewer _scrollViewer;
     private readonly ProgressBar _progressBar;
+    private bool _finished;
 
     public RunProgressDialog(XamlRoot xamlRoot, string title)
     {
@@ -45,6 +46,8 @@ public sealed class RunProgressDialog
             Title = title,
             Content = content,
         };
+        // Esc closes a ContentDialog even without a close button; that would allow a second run while this one is busy.
+        _dialog.Closing += (_, args) => args.Cancel = !_finished;
     }
 
     public IAsyncOperation<ContentDialogResult> ShowAsync() => _dialog.ShowAsync();
@@ -72,5 +75,9 @@ public sealed class RunProgressDialog
 
     public void SetProgress(int percent) => _progressBar.Value = percent;
 
-    public void Finish() => _dialog.CloseButtonText = "Done - Close";
+    public void Finish()
+    {
+        _finished = true;
+        _dialog.CloseButtonText = "Done - Close";
+    }
 }
