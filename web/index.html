@@ -732,7 +732,7 @@ const CATALOG = [
       r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Control Panel\\DeviceRegion", "DeviceRegion", DW, "deleted", "-") ] },
     { id: "localsearch", app: "Local Search Only", appDesc: "Restrict Windows Search to local files only",
       name: "Local search only", desc: "Keeps Windows Search on your own files, with no Bing suggestions.", tag: "Safe", docs: "localsearch", writes: [
-      r(HKCU, "Software\\Policies\\Microsoft\\Explorer", "DisableSearchBoxSuggestions", DW, "1", "deleted"),
+      r(HKCU, "Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", DW, "1", "deleted"),
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", DW, "1", "deleted") ] },
     { id: "shutdownnoupdate", app: "Shutdown & Don't Update", appDesc: "Control whether Windows forces updates on shutdown", interactive: true,
       name: "Shutdown and don't update", desc: "Puts plain Shut down and Restart back in the power menu, next to or instead of the update versions. Opens a dialog where you pick which.", tag: "Moderate", docs: "shutdownanddontupdate", writes: [
