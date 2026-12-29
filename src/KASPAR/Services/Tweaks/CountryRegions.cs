@@ -2,7 +2,11 @@ namespace KASPAR.Services.Tweaks;
 
 /// <summary>One row of the old WindowsCountryListFixed.xlsx: a country, its ISO-3166-1 alpha-2 code, and the
 /// Windows "Nation" GeoID Control Panel\International\Geo expects.</summary>
-internal readonly record struct CountryRegion(string Name, string Abbreviation, int NationId);
+internal readonly record struct CountryRegion(string Name, string Abbreviation, int NationId)
+{
+    /// <summary>The suggestion list in the region dialog shows this text.</summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>
 /// Data ported from scripts/WindowsCountryListFixed.xlsx (used by the old DeviceSetupRegion.exe).
