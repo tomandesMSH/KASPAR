@@ -112,6 +112,16 @@ internal static class PowerPlanManager
         return newGuid;
     }
 
+    public static void Activate(Guid scheme)
+    {
+        using var schemePtr = new NativeGuid(scheme);
+        var status = PowerSetActiveScheme(IntPtr.Zero, schemePtr.Pointer);
+        if (status != 0)
+        {
+            throw new InvalidOperationException($"Could not switch the power plan (error {status}).");
+        }
+    }
+
     /// <summary>Deletes a power plan. Windows refuses to delete the currently active plan.</summary>
     public static void Delete(Guid scheme)
     {
