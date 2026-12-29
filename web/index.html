@@ -183,10 +183,10 @@
   /* Run dialog inside the window */
   .w-overlay {
     position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55);
-    display: grid; place-items: center; opacity: 0; pointer-events: none;
-    transition: opacity 200ms var(--ease);
+    display: grid; place-items: center; opacity: 0; visibility: hidden;
+    transition: opacity 200ms var(--ease), visibility 0s 200ms;
   }
-  .w-overlay.open { opacity: 1; pointer-events: auto; }
+  .w-overlay.open { opacity: 1; visibility: visible; transition: opacity 200ms var(--ease); }
   .w-dialog {
     width: 468px; max-width: calc(100% - 32px);
     background: #202022; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
@@ -204,7 +204,7 @@
   .w-progress i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width 300ms var(--ease); }
   .w-dialog-foot { padding: 20px 24px; background: #1a1a1c; border-top: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: flex-end; min-height: 72px; }
   .w-dialog-foot .w-btn { min-width: 120px; justify-content: center; visibility: hidden; }
-  .w-dialog-foot .w-btn.show { visibility: visible; }
+  .w-dialog-foot .w-btn.show { visibility: inherit; }
 
   /* Sections */
   section.block { padding: 128px 0 0; }
@@ -805,9 +805,10 @@ function syncDemo() {
 }
 syncDemo();
 
-let busy = false;
+let busy = false, opener = null;
 async function dialog(title, steps, summary) {
   busy = true;
+  opener = document.activeElement;
   $("d-title").textContent = title;
   $("d-log").innerHTML = "";
   $("d-bar").style.width = "0";
@@ -829,7 +830,7 @@ async function dialog(title, steps, summary) {
   $("d-close").classList.add("show");
   $("d-close").focus({ preventScroll: true });
 }
-function closeDialog() { $("d-overlay").classList.remove("open"); busy = false; }
+function closeDialog() { $("d-overlay").classList.remove("open"); busy = false; opener?.focus({ preventScroll: true }); }
 $("d-close").addEventListener("click", closeDialog);
 $("d-overlay").addEventListener("keydown", e => { if (e.key === "Escape" && $("d-close").classList.contains("show")) closeDialog(); });
 
