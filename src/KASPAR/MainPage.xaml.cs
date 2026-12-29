@@ -241,14 +241,16 @@ public sealed partial class MainPage : Page
         var interactive = toRun.Where(s => s.Interactive).ToList();
         var silent = toRun.Where(s => !s.Interactive).ToList();
 
+        var results = new List<string>();
         foreach (var s in interactive)
         {
             var result = await s.Dialog!(XamlRoot);
             if (result is not null)
             {
-                StatusMessageText.Text = result.Success
+                results.Add(result.Success
                     ? $"{s.Name}: {result.Message}"
-                    : $"{s.Name} failed: {result.Message}";
+                    : $"{s.Name} failed: {result.Message}");
+                StatusMessageText.Text = string.Join(" | ", results);
             }
         }
 
@@ -258,13 +260,18 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        await RunSilentAsync(silent, "Running Scripts...");
+        await RunSilentAsync(silent, "Running Scripts...", results);
     }
 
-    private async Task RunSilentAsync(List<ScriptDefinition> silent, string title)
+    /// <param name="earlierResults">Outcomes of dialogs shown before this run; its summary replaces them in the status line.</param>
+    private async Task RunSilentAsync(List<ScriptDefinition> silent, string title, IReadOnlyList<string>? earlierResults = null)
     {
         var dialog = new RunProgressDialog(XamlRoot, title);
         _ = dialog.ShowAsync();
+        foreach (var line in earlierResults ?? [])
+        {
+            dialog.AddLog(line, RunProgressDialog.LineStyle.Done);
+        }
 
         int succeeded = 0, failed = 0;
         var completed = new List<ScriptDefinition>();
