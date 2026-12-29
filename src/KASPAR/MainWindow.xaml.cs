@@ -1,6 +1,6 @@
+using KASPAR.Services;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
 
 namespace KASPAR;
 
@@ -20,7 +20,7 @@ public sealed partial class MainWindow : Window
 
         // Not a relative path: the elevated instance does not start in the app's folder.
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
-        AppWindow.Resize(new SizeInt32(960, 680));
+        WindowPlacement.CenterOnScreen(this, 960, 680);
 
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {

@@ -1,11 +1,10 @@
+using KASPAR.Services;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
-using Windows.Graphics;
 using Windows.UI;
-using WinRT.Interop;
 
 namespace KASPAR;
 
@@ -18,10 +17,6 @@ public sealed partial class SplashWindow : Window
     {
         InitializeComponent();
 
-        var hwnd = WindowNative.GetWindowHandle(this);
-        var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
-        AppWindow.MoveAndResize(new RectInt32(0, 0, Width, Height));
-
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsResizable = false;
@@ -30,16 +25,7 @@ public sealed partial class SplashWindow : Window
             presenter.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false);
         }
 
-        CenterOnScreen(windowId);
-    }
-
-    private void CenterOnScreen(Microsoft.UI.WindowId windowId)
-    {
-        var displayArea = DisplayArea.GetFromWindowId(windowId, DisplayAreaFallback.Primary);
-        var workArea = displayArea.WorkArea;
-        var x = workArea.X + (workArea.Width - Width) / 2;
-        var y = workArea.Y + (workArea.Height - Height) / 2;
-        AppWindow.Move(new PointInt32(x, y));
+        WindowPlacement.CenterOnScreen(this, Width, Height);
     }
 
     public void SetStatus(string text, string type = "")
