@@ -20,7 +20,7 @@ internal static class TweakLibrary
         RegValue.Dword(HKCU, @"Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, 1),
         RegValue.Dword(HKCU, ContentDeliveryManager, "SubscribedContent-338393Enabled", 0, 1),
         RegValue.Dword(HKCU, ContentDeliveryManager, "SubscribedContent-353694Enabled", 0, 1),
-        RegValue.Dword(HKLM, @"Software\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 0, 3));
+        RegValue.Dword(HKLM, @"Software\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 0, null)); // a policy: absent by default
 
     public static readonly RegistryTweak StartAds = new(
         RegValue.Dword(HKCU, ContentDeliveryManager, "SystemPaneSuggestionsEnabled", 0, 1));
