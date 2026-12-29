@@ -63,6 +63,15 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
         _ => "The state of this tweak cannot be determined reliably.",
     };
 
+    public string DetailsLabel => $"What {Name} changes";
+
+    /// <summary>True if every word occurs in the card's text, its category or the names of its registry values.</summary>
+    public bool Matches(IEnumerable<string> words, string categoryName)
+    {
+        string[] texts = [Name, Description, TagLabel, categoryName, .. Definition.RegistryValues?.ValueNames ?? []];
+        return words.All(w => texts.Any(t => t.Contains(w, StringComparison.OrdinalIgnoreCase)));
+    }
+
     /// <summary>Re-reads the state from the registry; never writes.</summary>
     public void RefreshState(IRegistryReader reader) => State = Definition.GetState(reader);
 
