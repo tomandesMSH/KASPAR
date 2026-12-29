@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace KASPAR.Services.Tweaks;
@@ -61,6 +62,55 @@ internal static class TweakLibrary
         current is string s && int.TryParse(s, out var flags)
             ? ((flags & ~0x4) | (int.Parse((string)target) & 0x4)).ToString()
             : target;
+
+    public static void StickyKeysApply()
+    {
+        StickyKeysHotkey.Apply();
+        SetStickyKeysHotkey(false);
+    }
+
+    public static void StickyKeysRevert()
+    {
+        StickyKeysHotkey.Revert();
+        SetStickyKeysHotkey(true);
+    }
+
+    /// <summary>Windows reads the registry value only at sign-in, so the running session has to be told separately.</summary>
+    private static void SetStickyKeysHotkey(bool enabled)
+    {
+        // The session belongs to the signed-in user, but the registry value was written for another account.
+        if (AdminService.OtherSignedInUser() is not null)
+        {
+            return;
+        }
+
+        var size = (uint)Marshal.SizeOf<StickyKeys>();
+        var keys = new StickyKeys { cbSize = size };
+        var ok = SystemParametersInfo(SpiGetStickyKeys, size, ref keys, 0);
+        if (ok)
+        {
+            keys.dwFlags = enabled ? keys.dwFlags | SkfHotkeyActive : keys.dwFlags & ~SkfHotkeyActive;
+            ok = SystemParametersInfo(SpiSetStickyKeys, size, ref keys, 0);
+        }
+        if (!ok)
+        {
+            throw new InvalidOperationException("The setting was saved, but takes effect only after you sign out and in again.");
+        }
+    }
+
+    private const uint SpiGetStickyKeys = 0x003A;
+    private const uint SpiSetStickyKeys = 0x003B;
+    private const uint SkfHotkeyActive = 0x4;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StickyKeys
+    {
+        public uint cbSize;
+        public uint dwFlags;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    private static extern bool SystemParametersInfo(uint action, uint param, ref StickyKeys keys, uint winIni);
 
     /// <summary>What <see cref="ClassicRClickApply"/> writes; used for state detection only.</summary>
     private static readonly RegistryTweak ClassicRClickValues = new(
