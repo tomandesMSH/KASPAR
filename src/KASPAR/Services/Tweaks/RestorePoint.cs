@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Microsoft.Win32;
 
 namespace KASPAR.Services.Tweaks;
 
@@ -7,22 +8,46 @@ namespace KASPAR.Services.Tweaks;
 internal static class RestorePoint
 {
     private const string Script = """
-        $key = 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion\SystemRestore'
-        $failed = $false
-        # Windows normally allows one restore point per 24h; lift the limit just for this call.
-        Set-ItemProperty -Path $key -Name SystemRestorePointCreationFrequency -Value 0 -Type DWord -Force
+        # Progress records would end up in the redirected stderr as CLIXML.
+        $ProgressPreference = 'SilentlyContinue'
         try {
             Checkpoint-Computer -Description 'KASPAR Restore Point' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop
         } catch {
             [Console]::Error.WriteLine("Failed to create restore point: $_")
-            $failed = $true
-        } finally {
-            Set-ItemProperty -Path $key -Name SystemRestorePointCreationFrequency -Value 1440 -Type DWord -Force
+            exit 1
         }
-        if ($failed) { exit 1 }
         """;
 
+    private const string SettingsPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore";
+    private const string FrequencyName = "SystemRestorePointCreationFrequency";
+
     public static void Create()
+    {
+        using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var key = baseKey.CreateSubKey(SettingsPath, writable: true);
+
+        // Windows normally allows one restore point per 24h; lift the limit just for this call.
+        // Done here and not in the script, so it is also put back when the script is killed.
+        var previous = key.GetValue(FrequencyName);
+        key.SetValue(FrequencyName, 0, RegistryValueKind.DWord);
+        try
+        {
+            RunScript();
+        }
+        finally
+        {
+            if (previous is null)
+            {
+                key.DeleteValue(FrequencyName, throwOnMissingValue: false);
+            }
+            else
+            {
+                key.SetValue(FrequencyName, previous);
+            }
+        }
+    }
+
+    private static void RunScript()
     {
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(Script));
 
