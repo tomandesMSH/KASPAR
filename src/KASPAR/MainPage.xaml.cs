@@ -203,6 +203,16 @@ public sealed partial class MainPage : Page
         }
     }
 
+    /// <summary>Only the keyboard and screen readers get here; mouse and touch go through the whole card.</summary>
+    private void CardCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { Tag: ScriptCardViewModel card } checkBox)
+        {
+            card.IsSelected = checkBox.IsChecked == true;
+            UpdateSelectionUi();
+        }
+    }
+
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
         foreach (var card in _categories.SelectMany(c => c.VisibleScripts))
