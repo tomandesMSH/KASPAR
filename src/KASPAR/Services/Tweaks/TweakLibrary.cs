@@ -137,6 +137,7 @@ internal static class TweakLibrary
 
     private static void RestartExplorer()
     {
+        var oldShell = ShellProcessId();
         using (var kill = Process.Start(new ProcessStartInfo("taskkill.exe", "/im explorer.exe /f")
         {
             UseShellExecute = false,
@@ -149,6 +150,30 @@ internal static class TweakLibrary
             }
         }
 
+        // Windows normally brings the taskbar back by itself, and starting explorer.exe on top of that opens a
+        // File Explorer window. Start it only if no new shell shows up.
+        for (var i = 0; i < 16; i++)
+        {
+            if (ShellProcessId() is var shell && shell != 0 && shell != oldShell)
+            {
+                return;
+            }
+            Thread.Sleep(250);
+        }
+
         using var _ = Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
     }
+
+    /// <summary>The process that owns the desktop of this session, or 0 while there is none.</summary>
+    private static uint ShellProcessId()
+    {
+        GetWindowThreadProcessId(GetShellWindow(), out var processId);
+        return processId;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetShellWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 }
