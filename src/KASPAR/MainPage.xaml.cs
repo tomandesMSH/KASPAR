@@ -303,7 +303,7 @@ public sealed partial class MainPage : Page
 
             if (result.Success)
             {
-                dialog.AddLog($"  {s.Name} - completed", RunProgressDialog.LineStyle.Ok);
+                dialog.AddLog($"  {s.Name} - completed{RestartHint(s)}", RunProgressDialog.LineStyle.Ok);
                 completed.Add(s);
                 succeeded++;
             }
@@ -327,6 +327,8 @@ public sealed partial class MainPage : Page
         var warning = UpdateApplied(() => _applied.Add(turnedOn, WindowsBuild.Current(_registry)));
         StatusMessageText.Text = $"Last run: {succeeded}/{silent.Count} scripts OK" + warning;
     }
+
+    private static string RestartHint(ScriptDefinition s) => s.NeedsRestart ? ", restart the PC to see the change" : "";
 
     private async void Revert_Click(object sender, RoutedEventArgs e)
     {
@@ -359,7 +361,7 @@ public sealed partial class MainPage : Page
                 var result = await runTask;
                 if (result.Success)
                 {
-                    dialog.AddLog($"  {s.Name} - reverted", RunProgressDialog.LineStyle.Ok);
+                    dialog.AddLog($"  {s.Name} - reverted{RestartHint(s)}", RunProgressDialog.LineStyle.Ok);
                     succeeded++;
                 }
                 else

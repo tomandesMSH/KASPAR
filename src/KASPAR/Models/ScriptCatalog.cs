@@ -107,6 +107,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.DropFileRemove.Apply,
                     Revert = TweakLibrary.DropFileRemove.Revert,
                     Detect = TweakLibrary.DropFileRemove.GetState,
+                    NeedsRestart = true,
                     DocsAnchor = "dropfileremove",
                 },
                 new()
@@ -177,6 +178,7 @@ public static class ScriptCatalog
                     Apply = TweakLibrary.AskCopilot.Apply,
                     Revert = TweakLibrary.AskCopilot.Revert,
                     Detect = TweakLibrary.AskCopilot.GetState,
+                    NeedsRestart = true,
                     DocsAnchor = "askcopilotdisable",
                 },
                 new()
