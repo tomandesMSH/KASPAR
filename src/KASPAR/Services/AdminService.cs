@@ -14,6 +14,38 @@ public static class AdminService
     }
 
     /// <summary>
+    /// The user signed in to this session if KASPAR runs as somebody else, otherwise null. That happens when a standard
+    /// user enters another account's password in the UAC prompt; HKEY_CURRENT_USER is then that other account's.
+    /// </summary>
+    public static string? OtherSignedInUser()
+    {
+        if (!WTSQuerySessionInformation(0, WtsCurrentSession, WtsUserName, out var buffer, out _))
+        {
+            return null;
+        }
+        try
+        {
+            var signedIn = Marshal.PtrToStringUni(buffer);
+            return string.IsNullOrEmpty(signedIn) || signedIn.Equals(Environment.UserName, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : signedIn;
+        }
+        finally
+        {
+            WTSFreeMemory(buffer);
+        }
+    }
+
+    private const int WtsCurrentSession = -1;
+    private const int WtsUserName = 5;
+
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW")]
+    private static extern bool WTSQuerySessionInformation(nint server, int sessionId, int infoClass, out nint buffer, out int bytesReturned);
+
+    [DllImport("wtsapi32.dll")]
+    private static extern void WTSFreeMemory(nint memory);
+
+    /// <summary>
     /// Attempts to relaunch the current executable elevated via a UAC prompt.
     /// Returns true if a new elevated process was started (the caller should exit),
     /// false if the user declined UAC or the relaunch could not be started (the

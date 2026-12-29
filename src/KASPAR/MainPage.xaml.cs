@@ -43,7 +43,17 @@ public sealed partial class MainPage : Page
 
     private async void MainPage_Loaded(object sender, RoutedEventArgs e)
     {
-        AdminWarning.IsOpen = !AdminService.IsElevated();
+        if (!AdminService.IsElevated())
+        {
+            AdminWarning.IsOpen = true;
+        }
+        else if (AdminService.OtherSignedInUser() is { } signedIn)
+        {
+            AdminWarning.Title = $"KASPAR is running as {Environment.UserName}, but {signedIn} is signed in.";
+            AdminWarning.Message = $"Tweaks for user settings will change {Environment.UserName}'s account, and the states below are read from it. "
+                + $"To change {signedIn}'s settings, restart KASPAR and choose No in the administrator prompt.";
+            AdminWarning.IsOpen = true;
+        }
         await CheckForUpdatesAsync();
     }
 
