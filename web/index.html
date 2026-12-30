@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>48 tweaks, nothing hidden</h2>
+        <h2>49 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -848,6 +848,8 @@ const CATALOG = [
       name: "DNS servers", desc: "Switches your connected networks to Cloudflare, Quad9, AdGuard or Google, for IPv4 and IPv6, and back to automatic. Can compare how fast they answer.", tag: "Moderate", docs: null, note: "Uses the Windows function SetInterfaceDnsSettings. If the provider does not answer on your network, nothing is changed. Servers you had set yourself are remembered and can be put back." },
     { id: "fixproblems", app: "Fix Problems", appDesc: "Repairs printing, Windows Update, the network and more", interactive: true,
       name: "Fix problems", desc: "Repairs what you tick: a stuck print queue, failing updates, a frozen taskbar, network trouble, a wrong clock or damaged Windows files.", tag: "Moderate", docs: null, note: "Uses only tools that come with Windows, such as DISM, SFC and netsh. There is no Revert. Deletes waiting print jobs or the list of past updates, but only for the problem you tick." },
+    { id: "pcbackup", app: "Back Up for Reinstall", appDesc: "Saves drivers, Wi-Fi networks and a list of programs", interactive: true,
+      name: "Back up for reinstall", desc: "Before you install Windows again: saves your drivers, a list of your programs, your KASPAR tweaks and, if you want, your Wi-Fi networks. Puts drivers and Wi-Fi back afterwards.", tag: "Safe", docs: null, note: "Uses pnputil and netsh, which come with Windows. Your own files are not part of the backup. Wi-Fi passwords are saved as readable text, so they are not ticked from the start." },
   ]},
 ];
 
