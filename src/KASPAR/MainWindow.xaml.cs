@@ -17,6 +17,8 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        // The app is always dark; without this the minimize and close buttons follow the Windows theme.
+        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.Dark;
 
         // Not a relative path: the elevated instance does not start in the app's folder.
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
