@@ -11,11 +11,22 @@ internal sealed record SavedValue(int? Number, string? Text)
 }
 
 /// <summary>Remembers the user's own settings from before a tweak overwrote them, so Revert can put them back.</summary>
-internal sealed class OriginalValueStore(string path)
+/// <param name="otherUser">The SID of the user whose settings are changed if that is not the account KASPAR runs as.</param>
+internal sealed class OriginalValueStore(string path, Func<string?>? otherUser = null)
 {
     /// <summary>Next to the list of applied tweaks, for the same reason; see <see cref="AppliedTweakStore.DefaultPath"/>.</summary>
     public static OriginalValueStore Default { get; } =
-        new(Path.Combine(Path.GetDirectoryName(AppliedTweakStore.DefaultPath)!, "original-values.json"));
+        new(Path.Combine(Path.GetDirectoryName(AppliedTweakStore.DefaultPath)!, "original-values.json"), () => SignedInUser.Other?.Sid);
+
+    /// <summary>
+    /// Several users may borrow the same administrator, and all of them share this file. Their own settings are kept
+    /// apart; those of the PC are the same for everybody.
+    /// </summary>
+    private string Key(string id) =>
+        (id.StartsWith(@"CurrentUser\", StringComparison.Ordinal) || id.StartsWith(@"DeviceSetupRegion\", StringComparison.Ordinal))
+        && otherUser?.Invoke() is { } sid
+            ? $@"{sid}\{id}"
+            : id;
 
     // A revert that timed out in the UI may still be running while the next tweak starts.
     private readonly Lock _lock = new();
@@ -25,11 +36,11 @@ internal sealed class OriginalValueStore(string path)
     {
         lock (_lock)
         {
-            return Values.GetValueOrDefault(id);
+            return Values.GetValueOrDefault(Key(id));
         }
     }
 
-    /// <summary>The ids of all remembered values that start with <paramref name="prefix"/>.</summary>
+    /// <summary>The ids of all remembered values of the PC that start with <paramref name="prefix"/>.</summary>
     public IReadOnlyList<string> Ids(string prefix)
     {
         lock (_lock)
@@ -52,11 +63,11 @@ internal sealed class OriginalValueStore(string path)
             {
                 if (value is null)
                 {
-                    updated.Remove(id);
+                    updated.Remove(Key(id));
                 }
                 else
                 {
-                    updated[id] = value;
+                    updated[Key(id)] = value;
                 }
             }
             try
@@ -76,7 +87,7 @@ internal sealed class OriginalValueStore(string path)
     {
         lock (_lock)
         {
-            if (ids.Count(Values.Remove) == 0)
+            if (ids.Count(id => Values.Remove(Key(id))) == 0)
             {
                 return;
             }

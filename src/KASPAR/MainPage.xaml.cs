@@ -75,11 +75,22 @@ public sealed partial class MainPage : Page
         {
             AdminWarning.IsOpen = true;
         }
-        else if (AdminService.OtherSignedInUser() is { } signedIn)
+        else if (SignedInUser.Other is { } signedIn)
         {
-            AdminWarning.Title = $"KASPAR is running as {Environment.UserName}, but {signedIn} is signed in.";
-            AdminWarning.Message = $"Tweaks for user settings will change {Environment.UserName}'s account, and the states below are read from it. "
-                + $"To change {signedIn}'s settings, restart KASPAR and choose No in the administrator prompt.";
+            var admin = Environment.UserName;
+            if (signedIn.Sid is null)
+            {
+                AdminWarning.Title = $"KASPAR is running as {admin}, but {signedIn.Name} is signed in.";
+                AdminWarning.Message = $"Tweaks for user settings will change {admin}'s account, and the states below are read from it. "
+                    + $"To change {signedIn.Name}'s settings, restart KASPAR and choose No in the administrator prompt.";
+            }
+            else
+            {
+                AdminWarning.Severity = InfoBarSeverity.Informational;
+                AdminWarning.Title = $"KASPAR changes the settings of {signedIn.Name}, with the administrator rights of {admin}.";
+                AdminWarning.Message = $"Some changes show only after {signedIn.Name} signs out and in again. Uninstall Apps, and the personal "
+                    + $"files in Free Up Space, are still those of {admin}.";
+            }
             AdminWarning.IsOpen = true;
         }
         await CheckForUpdatesAsync();

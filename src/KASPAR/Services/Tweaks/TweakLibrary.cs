@@ -148,11 +148,22 @@ internal static class TweakLibrary
         RegValue.Str(HKCU, MouseKey, "MouseThreshold1", "0", "6"),
         RegValue.Str(HKCU, MouseKey, "MouseThreshold2", "0", "10")) { Notify = RefreshMouse };
 
+    /// <summary>The session belongs to the signed-in user. True if their settings could not be reached and those of the account KASPAR runs as were changed.</summary>
+    private static bool WroteToAnotherAccount => SignedInUser.Other is { Sid: null };
+
+    private static void SayAfterSignIn()
+    {
+        // Windows may not let another account change the session. The page says so already, and the setting is saved.
+        if (SignedInUser.Other is null)
+        {
+            throw new InvalidOperationException("The setting was saved, but takes effect only after you sign out and in again.");
+        }
+    }
+
     /// <summary>Hands the saved values to the running session, which otherwise reads them only at sign-in.</summary>
     private static void RefreshMouse()
     {
-        // The session belongs to the signed-in user, but the values were written for another account.
-        if (AdminService.OtherSignedInUser() is not null)
+        if (WroteToAnotherAccount)
         {
             return;
         }
@@ -165,7 +176,7 @@ internal static class TweakLibrary
             .ToArray();
         if (!SystemParametersInfo(setMouse, 0, values, 0))
         {
-            throw new InvalidOperationException("The setting was saved, but takes effect only after you sign out and in again.");
+            SayAfterSignIn();
         }
     }
 
@@ -175,7 +186,7 @@ internal static class TweakLibrary
     /// <summary>Hands the saved delay to the running session, for the same reason as <see cref="RefreshMouse"/>.</summary>
     private static void RefreshMenuDelay()
     {
-        if (AdminService.OtherSignedInUser() is not null)
+        if (WroteToAnotherAccount)
         {
             return;
         }
@@ -184,7 +195,7 @@ internal static class TweakLibrary
         var saved = new SystemRegistryReader().ReadValue(HKCU, DesktopKey, "MenuShowDelay") as string;
         if (!SystemParametersInfo(setMenuShowDelay, uint.TryParse(saved, out var delay) ? delay : 400, null, 0))
         {
-            throw new InvalidOperationException("The setting was saved, but takes effect only after you sign out and in again.");
+            SayAfterSignIn();
         }
     }
 
@@ -244,8 +255,7 @@ internal static class TweakLibrary
     /// <summary>Windows reads the registry value only at sign-in, so the running session has to be told separately.</summary>
     private static void SetStickyKeysHotkey(bool enabled)
     {
-        // The session belongs to the signed-in user, but the registry value was written for another account.
-        if (AdminService.OtherSignedInUser() is not null)
+        if (WroteToAnotherAccount)
         {
             return;
         }
@@ -260,7 +270,7 @@ internal static class TweakLibrary
         }
         if (!ok)
         {
-            throw new InvalidOperationException("The setting was saved, but takes effect only after you sign out and in again.");
+            SayAfterSignIn();
         }
     }
 
@@ -287,17 +297,15 @@ internal static class TweakLibrary
     /// <summary>Empty InprocServer32 default value under this CLSID makes Explorer use the classic context menu.</summary>
     public static void ClassicRClickApply()
     {
-        using (var key = Registry.CurrentUser.CreateSubKey($@"{ClassicMenuClsid}\InprocServer32", writable: true))
-        {
-            key.SetValue("", "", RegistryValueKind.String);
-        }
+        new SystemRegistry().WriteValue(HKCU, $@"{ClassicMenuClsid}\InprocServer32", "", "");
         RestartExplorer();
     }
 
     public static void ClassicRClickRevert()
     {
-        Registry.CurrentUser.DeleteSubKey($@"{ClassicMenuClsid}\InprocServer32", throwOnMissingSubKey: false);
-        Registry.CurrentUser.DeleteSubKey(ClassicMenuClsid, throwOnMissingSubKey: false);
+        var registry = new SystemRegistry();
+        registry.DeleteKey(HKCU, $@"{ClassicMenuClsid}\InprocServer32");
+        registry.DeleteKey(HKCU, ClassicMenuClsid);
         RestartExplorer();
     }
 
@@ -327,6 +335,11 @@ internal static class TweakLibrary
             Thread.Sleep(250);
         }
 
+        if (SignedInUser.Other is not null)
+        {
+            // Started from here it would run as the other account, with that account's desktop and files.
+            throw new InvalidOperationException("Explorer did not come back by itself. Press Ctrl+Alt+Del, sign out and sign in again.");
+        }
         using var _ = Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
     }
 
