@@ -266,6 +266,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "startupapps",
+                    Name = "Startup Apps",
+                    Description = "Choose which programs start with Windows",
+                    Tag = ScriptTag.Safe,
+                    Dialog = StartupAppsDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "devsetupregion",
                     Name = "Device Setup Region",
                     Description = "Bypass region-locked Windows features",

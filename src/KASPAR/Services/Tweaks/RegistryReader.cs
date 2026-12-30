@@ -12,6 +12,8 @@ public interface IRegistryReader
 /// <summary>Registry access for applying and reverting tweaks.</summary>
 internal interface IRegistry : IRegistryReader
 {
+    /// <summary>The names of all values in a key; none when the key does not exist.</summary>
+    IReadOnlyList<string> ValueNames(RegistryHive hive, string path);
     void WriteValue(RegistryHive hive, string path, string name, object value);
     /// <summary>Does nothing when the key or value does not exist.</summary>
     void DeleteValue(RegistryHive hive, string path, string name);
@@ -30,11 +32,23 @@ internal class SystemRegistryReader : IRegistryReader
 
 internal sealed class SystemRegistry : SystemRegistryReader, IRegistry
 {
+    public IReadOnlyList<string> ValueNames(RegistryHive hive, string path)
+    {
+        using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Default);
+        using var key = baseKey.OpenSubKey(path, writable: false);
+        return key?.GetValueNames() ?? [];
+    }
+
     public void WriteValue(RegistryHive hive, string path, string name, object value)
     {
         using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Default);
         using var key = baseKey.CreateSubKey(path, writable: true);
-        key.SetValue(name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String);
+        key.SetValue(name, value, value switch
+        {
+            int => RegistryValueKind.DWord,
+            byte[] => RegistryValueKind.Binary,
+            _ => RegistryValueKind.String,
+        });
     }
 
     public void DeleteValue(RegistryHive hive, string path, string name)
