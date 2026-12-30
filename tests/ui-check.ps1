@@ -85,6 +85,14 @@ $newFile = Join-Path $env:LOCALAPPDATA 'Temp\kaspar-ui-check-new.tmp'
 foreach ($file in $oldFile, $newFile) { [IO.File]::WriteAllBytes($file, [byte[]]::new(3MB)) }
 [IO.File]::SetCreationTime($oldFile, (Get-Date).AddDays(-3))
 [IO.File]::SetLastWriteTime($oldFile, (Get-Date).AddDays(-3))
+# A browser profile for the same tool. Vivaldi is not on this machine.
+$browserProfile = Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data\Default'
+$browserCache = Join-Path $browserProfile 'Cache\Cache_Data\f_000001'
+$browserCookies = Join-Path $browserProfile 'Network\Cookies'
+foreach ($file in $browserCache, $browserCookies, (Join-Path $browserProfile 'Preferences')) {
+    New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+    [IO.File]::WriteAllBytes($file, [byte[]]::new(1MB))
+}
 
 # A program for the Startup Apps tool to find. The machine is thrown away afterwards.
 $startupName = 'KASPAR UI check'
@@ -362,12 +370,19 @@ $close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Inv
 Click-Button 'Go to System & Performance'
 Click-Button 'Open Free Up Space'
 Wait-For 'the size of everything that is ticked' { Find-Named 'Delete * ?B' } 120 | Out-Null
+$caches = Wait-For 'checkbox of the browser caches' {
+    Find-Named 'Browser caches' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+}
+$caches.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
 Save-Screenshot '13-free-up-space'
 Click-Button 'Delete * ?B'
 Click-Button 'Done - Close' -seconds 120
 Wait-For 'the freed space in the status line' { Find-Named 'Free Up Space: freed *' } | Out-Null
 if (Test-Path $oldFile) { throw 'The old temporary file is still there.' }
 if (-not (Test-Path $newFile)) { throw 'The new temporary file is gone too.' }
+if (Test-Path $browserCache) { throw 'The browser cache is still there.' }
+if (-not (Test-Path $browserCookies)) { throw 'The cookies are gone with the browser cache.' }
 
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('seconds')
 $onBefore = [int] (Wait-For 'summary before the right-click menu' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
