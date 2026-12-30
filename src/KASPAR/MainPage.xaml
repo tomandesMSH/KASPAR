@@ -165,7 +165,7 @@
             <StackPanel Grid.Row="0">
                 <InfoBar x:Name="AdminWarning" Severity="Warning" IsOpen="False" IsClosable="False"
                          Title="KASPAR is not running as Administrator."
-                         Message="Some scripts may not work correctly. Restart KASPAR as Administrator for full functionality." />
+                         Message="Some scripts may not work correctly. Close KASPAR, start it again and choose Yes in the administrator prompt." />
                 <InfoBar x:Name="RevertedBar" Severity="Warning" IsOpen="False">
                     <InfoBar.Content>
                         <StackPanel Spacing="10" Margin="0,0,0,14">

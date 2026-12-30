@@ -35,6 +35,13 @@ public partial class App : Application
             // MainPage shows the admin-warning banner once it loads.
         }
 
+        // Only now: the instance that asks for administrator rights is still there while the elevated one starts.
+        if (!SingleInstance.Claim())
+        {
+            Exit();
+            return;
+        }
+
         var splash = new SplashWindow();
         _splashWindow = splash;
         splash.Activate();

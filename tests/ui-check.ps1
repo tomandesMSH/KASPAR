@@ -151,6 +151,12 @@ $onAtStart = Get-OnCount
 Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
 Save-Screenshot '1-start'
 
+# A second KASPAR would overwrite what the first one saved for Revert, so it only shows the first one's window.
+$second = Start-Process $App -PassThru
+if (-not $second.WaitForExit(30000)) { throw 'A second KASPAR keeps running next to the first one.' }
+if ($process.HasExited) { throw 'Starting KASPAR a second time closed the first one.' }
+Write-Host 'OK: only one KASPAR runs'
+
 $searchBox = Wait-For 'search box' {
     $byId = [System.Windows.Automation.PropertyCondition]::new($automation::AutomationIdProperty, 'SearchBox')
     $isEdit = [System.Windows.Automation.PropertyCondition]::new(
