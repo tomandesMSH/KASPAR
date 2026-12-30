@@ -32,7 +32,7 @@ internal static class SystemCommand
     }
 
     /// <summary>With the full path, so no other program of the same name can run with administrator rights.</summary>
-    private static string PathOf(string tool)
+    internal static string PathOf(string tool)
     {
         // A 32-bit KASPAR would otherwise get the 32-bit tools, and DISM refuses to work then.
         var folder = Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess

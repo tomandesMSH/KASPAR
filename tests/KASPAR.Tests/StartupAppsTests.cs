@@ -21,7 +21,8 @@ public sealed class StartupAppsTests : IDisposable
 
     private IReadOnlyList<StartupApp> List() =>
         StartupApps.List(_registry, Path.Combine(_dir, "user"), Path.Combine(_dir, "common"),
-            family => family.StartsWith("Gone") ? null : ("Name of " + family, family.StartsWith("Contoso") ? "Contoso" : ""));
+            family => family.StartsWith("Gone") ? null : ("Name of " + family, family.StartsWith("Contoso") ? "Contoso" : ""),
+            StartupTasks.List(Path.Combine(_dir, "tasks"), user => user == @"PC\other"));
 
     private void AddPackaged(string family, string task, object state) =>
         _registry.WriteValue(RegistryHive.CurrentUser, $@"{Packaged}{family}\{task}", "State", state);
@@ -127,6 +128,62 @@ public sealed class StartupAppsTests : IDisposable
         Assert.Equal(2, _registry.ReadValue(RegistryHive.CurrentUser, Packaged + @"Contoso.Chat_1\ChatTask", "State"));
     }
 
+    private void AddTask(string path, string triggers, string settings = "", string command = "app.exe", string arguments = "")
+    {
+        var file = Path.Combine(_dir, "tasks", path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        // Windows writes these files in UTF-16.
+        File.WriteAllText(file, $"""
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <Triggers>{triggers}</Triggers>
+              <Settings>{settings}</Settings>
+              <Actions Context="Author"><Exec><Command>{command}</Command><Arguments>{arguments}</Arguments></Exec></Actions>
+            </Task>
+            """, System.Text.Encoding.Unicode);
+    }
+
+    [Fact]
+    public void Lists_scheduled_tasks_that_start_a_program_with_windows()
+    {
+        AddTask("Čaj", "<LogonTrigger><Enabled>true</Enabled></LogonTrigger>", command: @"C:\My App\app.exe", arguments: "/background");
+        AddTask("Contoso/Updater", "<CalendarTrigger /><BootTrigger />", "<Enabled>false</Enabled>");
+        AddTask("Mine", @"<LogonTrigger><UserId>PC\me</UserId></LogonTrigger>");
+        AddTask("Somebody else", @"<LogonTrigger><UserId>PC\other</UserId></LogonTrigger>");
+        AddTask("Trigger off", "<LogonTrigger><Enabled>false</Enabled></LogonTrigger>");
+        AddTask("Daily", "<CalendarTrigger />");
+        AddTask("No program", "<BootTrigger />", command: "");
+        AddTask("Microsoft/Windows/Part of Windows", "<BootTrigger />");
+        File.WriteAllText(Path.Combine(_dir, "tasks", "Damaged"), "<Task");
+
+        Assert.Equal(
+            [
+                (@"\Contoso\Updater", "Updater", "app.exe", false),
+                (@"\Mine", "Mine", "app.exe", true),
+                (@"\Čaj", "Čaj", @"""C:\My App\app.exe"" /background", true),
+            ],
+            List().Select(a => (a.TaskPath, a.Name, a.Command, a.Enabled)).OrderBy(a => a.TaskPath, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(@"\OneDrive Startup Task-S-1-5-21-1004336348-1177238915-682003330-1001", "OneDrive Startup Task")]
+    [InlineData(@"\Google\Updater 1.0{7E2C9A41-0B6D-4F58-9C13-2D5A8E6F1B70}", "Updater 1.0")]
+    [InlineData(@"\{7E2C9A41-0B6D-4F58-9C13-2D5A8E6F1B70}", "{7E2C9A41-0B6D-4F58-9C13-2D5A8E6F1B70}")]
+    public void The_name_of_a_task_leaves_out_ids(string path, string expected) =>
+        Assert.Equal(expected, StartupTasks.DisplayName(path));
+
+    [Fact]
+    public void A_task_is_switched_by_its_path_and_a_failure_is_an_error()
+    {
+        List<string> calls = [];
+        StartupTasks.SetEnabled(@"\My tasks\a", enabled: false, (tool, arguments) => { calls.Add($"{tool} {arguments}"); return 0; });
+        StartupTasks.SetEnabled(@"\My tasks\a", enabled: true, (tool, arguments) => { calls.Add($"{tool} {arguments}"); return 0; });
+        Assert.Equal(
+            [@"schtasks.exe /change /tn ""\My tasks\a"" /disable", @"schtasks.exe /change /tn ""\My tasks\a"" /enable"], calls);
+
+        Assert.Throws<InvalidOperationException>(() => StartupTasks.SetEnabled(@"\a", enabled: true, (_, _) => 1));
+    }
+
     [Theory]
     [InlineData(@"""C:\My App\app.exe"" /background", @"C:\My App\app.exe")]
     [InlineData(@"C:\My App\app.EXE --hidden", @"C:\My App\app.EXE")]
@@ -135,6 +192,31 @@ public sealed class StartupAppsTests : IDisposable
     [InlineData("\"", null)]
     public void Finds_the_program_in_a_command(string command, string? expected) =>
         Assert.Equal(expected, StartupApps.ExecutablePath(command));
+
+    [SystemFact]
+    public void Scheduled_task_can_be_turned_off_and_on_in_the_real_task_scheduler()
+    {
+        static int Run(string arguments) => SystemCommand.Run("schtasks.exe", arguments, TimeSpan.FromMinutes(1));
+        var name = $@"\KASPAR tëst\{Guid.NewGuid():N}";
+        Assert.Equal(0, Run($@"/create /tn ""{name}"" /sc onlogon /tr ""%windir%\System32\notepad.exe /x"""));
+        try
+        {
+            StartupApp Find() => StartupApps.List().Single(a => a.TaskPath == name);
+            Assert.True(Find().Enabled);
+            Assert.StartsWith("Scheduled task - ", StartupApps.Describe(Find()));
+            Assert.Contains("Microsoft", StartupApps.Describe(Find()));
+
+            StartupApps.SetEnabled(Find(), enabled: false);
+            Assert.False(Find().Enabled);
+
+            StartupApps.SetEnabled(Find(), enabled: true);
+            Assert.True(Find().Enabled);
+        }
+        finally
+        {
+            Run($@"/delete /tn ""{name}"" /f");
+        }
+    }
 
     [SystemFact]
     public void Startup_app_can_be_turned_off_and_on_in_the_real_registry()

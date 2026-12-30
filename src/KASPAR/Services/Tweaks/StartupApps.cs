@@ -11,11 +11,15 @@ internal sealed record StartupApp(
 {
     /// <summary>Who made a packaged app, or empty if Windows does not tell; null for all other programs.</summary>
     public string? PackagePublisher { get; init; }
+
+    /// <summary>Where a scheduled task is in the Task Scheduler, such as \Folder\Name; null for all other programs. A task has no approval key.</summary>
+    public string? TaskPath { get; init; }
 }
 
 /// <summary>
 /// Lists the programs that start with Windows and turns them on or off the way Task Manager does: the entry itself stays,
-/// only a note under StartupApproved changes. Packaged apps, such as those from the Store, have a number of their own instead.
+/// only a note under StartupApproved changes. Packaged apps, such as those from the Store, have a number of their own instead,
+/// and scheduled tasks a switch in the Task Scheduler; see <see cref="StartupTasks"/>.
 /// </summary>
 internal static class StartupApps
 {
@@ -31,21 +35,34 @@ internal static class StartupApps
         new SystemRegistry(),
         SignedInUser.StartupFolder(),
         Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
-        AppPackages.FindByFamily);
+        AppPackages.FindByFamily,
+        StartupTasks.List());
 
     /// <param name="findPackage">Name and publisher of the packaged app with this family name, or null if it is not installed.</param>
     internal static IReadOnlyList<StartupApp> List(
-        IRegistry registry, string userFolder, string commonFolder, Func<string, (string Name, string Publisher)?> findPackage) =>
+        IRegistry registry, string userFolder, string commonFolder, Func<string, (string Name, string Publisher)?> findPackage,
+        IEnumerable<StartupApp> tasks) =>
         FromKey(registry, RegistryHive.CurrentUser, RunKey, "Run")
             .Concat(FromKey(registry, RegistryHive.LocalMachine, RunKey, "Run"))
             .Concat(FromKey(registry, RegistryHive.LocalMachine, RunKey32, "Run32"))
             .Concat(FromFolder(registry, RegistryHive.CurrentUser, userFolder))
             .Concat(FromFolder(registry, RegistryHive.LocalMachine, commonFolder))
             .Concat(FromPackages(registry, findPackage))
+            .Concat(tasks)
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
-    public static void SetEnabled(StartupApp app, bool enabled) => SetEnabled(new SystemRegistry(), app, enabled);
+    public static void SetEnabled(StartupApp app, bool enabled)
+    {
+        if (app.TaskPath is { } task)
+        {
+            StartupTasks.SetEnabled(task, enabled);
+        }
+        else
+        {
+            SetEnabled(new SystemRegistry(), app, enabled);
+        }
+    }
 
     /// <summary>Writes 12 bytes: the state, and for a program that is off also the time it was turned off.</summary>
     internal static void SetEnabled(IRegistry registry, StartupApp app, bool enabled)
@@ -69,6 +86,7 @@ internal static class StartupApps
     /// <summary>Who made the program, or a hint that it is gone; null if there is nothing to say.</summary>
     public static string? Describe(StartupApp app) => app.PackagePublisher switch
     {
+        null when app.TaskPath is not null => $"Scheduled task - {Describe(app.Command) ?? app.Command}",
         null => Describe(app.Command),
         "" => "Store app",
         var publisher => $"Store app - {publisher}",
