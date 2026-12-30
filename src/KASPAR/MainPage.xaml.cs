@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
+using Velopack;
 
 namespace KASPAR;
 
@@ -29,10 +30,14 @@ public sealed partial class MainPage : Page
     private readonly List<ScriptCardViewModel> _pinned;
     /// <summary>The tweaks the last run turned on, for the Undo button.</summary>
     private List<ScriptDefinition> _undo = [];
+    private readonly ActionQueue _actions;
 
     public MainPage()
     {
         InitializeComponent();
+        _actions = new ActionQueue(
+            () => VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is ContentDialog),
+            ex => StatusMessageText.Text = $"Something went wrong: {ex.Message}");
 
         _categories = ScriptCatalog.Categories
             .Select(c => new CategoryViewModel
@@ -257,7 +262,7 @@ public sealed partial class MainPage : Page
     }
 
     private async void Reapply_Click(object sender, RoutedEventArgs e) =>
-        await RunSilentAsync(_reverted.Select(r => r.Script).ToList(), "Reapplying Tweaks...");
+        await _actions.RunAsync("reapply", () => RunSilentAsync(_reverted.Select(r => r.Script).ToList(), "Reapplying Tweaks..."));
 
     private void KeepReverted_Click(object sender, RoutedEventArgs e) =>
         StatusMessageText.Text = "Tweaks left as they are." + UpdateApplied(() => _applied.Remove(_reverted.Select(r => r.Script.Id)));
@@ -268,12 +273,11 @@ public sealed partial class MainPage : Page
     {
         var item = new MenuFlyoutItem { Text = preset.Name };
         ToolTipService.SetToolTip(item, preset.Description);
-        item.Click += async (_, _) =>
+        item.Click += async (_, _) => await _actions.RunAsync("preset " + preset.Name, () =>
         {
-            await WaitForOpenDialogAsync();
             var plan = preset.ToProfile().Plan(_allCards.Select(c => c.Definition), _registry);
-            await ApplyPlanAsync(plan, "Applying Preset...", preset.Name, preset.Description);
-        };
+            return ApplyPlanAsync(plan, "Applying Preset...", preset.Name, preset.Description);
+        });
         return item;
     });
 
@@ -322,7 +326,10 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async void ImportProfile_Click(object sender, RoutedEventArgs e)
+    private async void ImportProfile_Click(object sender, RoutedEventArgs e) =>
+        await _actions.RunAsync("import", ImportProfileAsync);
+
+    private async Task ImportProfileAsync()
     {
         ProfilePlan plan;
         try
@@ -344,8 +351,6 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        // The update prompt may have appeared while the file picker was open.
-        await WaitForOpenDialogAsync();
         await ApplyPlanAsync(plan, "Applying Profile...", "Import profile");
     }
 
@@ -409,7 +414,7 @@ public sealed partial class MainPage : Page
     // ─── Run / Revert / Restore ─────────────────────────────────────────────
 
     private async void Run_Click(object sender, RoutedEventArgs e) =>
-        await RunAsync(_allCards.Where(c => c.IsSelected).Select(c => c.Definition).ToList());
+        await _actions.RunAsync("run", () => RunAsync(_allCards.Where(c => c.IsSelected).Select(c => c.Definition).ToList()));
 
     private async Task RunAsync(List<ScriptDefinition> toRun)
     {
@@ -448,7 +453,7 @@ public sealed partial class MainPage : Page
     private async Task RunSilentAsync(List<ScriptDefinition> silent, string title, IReadOnlyList<string>? earlierResults = null)
     {
         var dialog = new RunProgressDialog(XamlRoot, title);
-        _ = dialog.ShowAsync();
+        var shown = dialog.ShowAsync();
         foreach (var line in earlierResults ?? [])
         {
             dialog.AddLog(line, RunProgressDialog.LineStyle.Done);
@@ -492,6 +497,8 @@ public sealed partial class MainPage : Page
         var turnedOn = completed.Where(s => s.GetState(_registry) == TweakState.On).Select(s => s.Id);
         var warning = UpdateApplied(() => _applied.Add(turnedOn, WindowsBuild.Current(_registry)));
         StatusMessageText.Text = $"Last run: {succeeded}/{silent.Count} scripts OK" + warning;
+        // The next action can only open its dialog once this one is closed.
+        await shown;
     }
 
     /// <summary>Shows the Undo button for these tweaks, or hides it if there are none.</summary>
@@ -503,11 +510,8 @@ public sealed partial class MainPage : Page
         UndoButton.Visibility = _undo.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async void Undo_Click(object sender, RoutedEventArgs e)
-    {
-        await WaitForOpenDialogAsync();
-        await RevertAsync(_undo);
-    }
+    private async void Undo_Click(object sender, RoutedEventArgs e) =>
+        await _actions.RunAsync("undo", () => RevertAsync(_undo));
 
     private static string RestartHint(ScriptDefinition s) => s.NeedsRestart ? ", restart the PC to see the change" : "";
 
@@ -524,9 +528,11 @@ public sealed partial class MainPage : Page
         RestartBar.IsOpen = true;
     }
 
-    private async void RestartPc_Click(object sender, RoutedEventArgs e)
+    private async void RestartPc_Click(object sender, RoutedEventArgs e) =>
+        await _actions.RunAsync("restart", RestartPcAsync);
+
+    private async Task RestartPcAsync()
     {
-        await WaitForOpenDialogAsync();
         var confirm = new ContentDialog
         {
             XamlRoot = XamlRoot,
@@ -557,8 +563,8 @@ public sealed partial class MainPage : Page
     }
 
     private async void Revert_Click(object sender, RoutedEventArgs e) =>
-        await RevertAsync(_allCards.Where(c => c.IsSelected && c.Definition.Revert is not null)
-            .Select(c => c.Definition).ToList());
+        await _actions.RunAsync("revert", () => RevertAsync(
+            _allCards.Where(c => c.IsSelected && c.Definition.Revert is not null).Select(c => c.Definition).ToList()));
 
     private async Task RevertAsync(List<ScriptDefinition> toRevert)
     {
@@ -568,7 +574,7 @@ public sealed partial class MainPage : Page
         }
 
         var dialog = new RunProgressDialog(XamlRoot, "Reverting Tweaks...");
-        _ = dialog.ShowAsync();
+        var shown = dialog.ShowAsync();
 
         int succeeded = 0, failed = 0;
         var reverted = new List<ScriptDefinition>();
@@ -623,12 +629,16 @@ public sealed partial class MainPage : Page
         // Even a failed or timed-out revert means the user no longer wants the tweak, so stop watching it.
         var warning = UpdateApplied(() => _applied.Remove(toRevert.Select(s => s.Id)));
         StatusMessageText.Text = $"Last revert: {succeeded}/{toRevert.Count} scripts OK" + warning;
+        await shown;
     }
 
-    private async void RestorePoint_Click(object sender, RoutedEventArgs e)
+    private async void RestorePoint_Click(object sender, RoutedEventArgs e) =>
+        await _actions.RunAsync("restore point", CreateRestorePointAsync);
+
+    private async Task CreateRestorePointAsync()
     {
         var dialog = new RunProgressDialog(XamlRoot, "Creating Restore Point...");
-        _ = dialog.ShowAsync();
+        var shown = dialog.ShowAsync();
 
         dialog.AddLog("Creating restore point...", RunProgressDialog.LineStyle.Running);
         var result = await ScriptRunner.RunTweakAsync(RestorePoint.Create);
@@ -638,6 +648,7 @@ public sealed partial class MainPage : Page
             result.Success ? RunProgressDialog.LineStyle.Ok : RunProgressDialog.LineStyle.Error);
         dialog.SetProgress(100);
         dialog.Finish();
+        await shown;
     }
 
     // ─── Details / history ──────────────────────────────────────────────────
@@ -649,8 +660,7 @@ public sealed partial class MainPage : Page
     {
         if (sender is FrameworkElement { Tag: ScriptCardViewModel card })
         {
-            await WaitForOpenDialogAsync();
-            await RunAsync([card.Definition]);
+            await _actions.RunAsync("open " + card.Definition.Id, () => RunAsync([card.Definition]));
         }
     }
 
@@ -664,20 +674,22 @@ public sealed partial class MainPage : Page
 
         // Read before waiting, so it does what the menu said.
         var revert = card.QuickActionReverts;
-        await WaitForOpenDialogAsync();
-        await (revert ? RevertAsync([card.Definition]) : RunAsync([card.Definition]));
+        await _actions.RunAsync("menu " + card.Definition.Id,
+            () => revert ? RevertAsync([card.Definition]) : RunAsync([card.Definition]));
     }
 
     private async void ScriptDetails_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: ScriptCardViewModel card })
+        if (sender is FrameworkElement { Tag: ScriptCardViewModel card })
         {
-            return;
+            await _actions.RunAsync("details " + card.Definition.Id, () => ShowDetailsAsync(card));
         }
+    }
 
+    private async Task ShowDetailsAsync(ScriptCardViewModel card)
+    {
         // The setting may have been changed outside KASPAR since the last refresh.
         RefreshStates();
-        await WaitForOpenDialogAsync();
         switch (await TweakDetailsDialog.ShowAsync(XamlRoot, card.Definition, _registry))
         {
             case TweakDetailsDialog.Choice.Run:
@@ -689,22 +701,20 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async void ThisPcNav_Click(object sender, RoutedEventArgs e)
+    private async void ThisPcNav_Click(object sender, RoutedEventArgs e) => await _actions.RunAsync("this pc", async () =>
     {
         RefreshStates();
-        await WaitForOpenDialogAsync();
         await PcInfoDialog.ShowAsync(XamlRoot, _registry, _allCards.Where(c => c.State == TweakState.On).Select(c => c.Name).ToList());
-    }
+    });
 
-    private async void HistoryNav_Click(object sender, RoutedEventArgs e)
+    private async void HistoryNav_Click(object sender, RoutedEventArgs e) => await _actions.RunAsync("history", async () =>
     {
-        await WaitForOpenDialogAsync();
         if (await HistoryDialog.ShowAsync(XamlRoot, _history.Entries))
         {
             _history.Clear();
             StatusMessageText.Text = "History cleared.";
         }
-    }
+    });
 
     // ─── Nav / docs links ───────────────────────────────────────────────────
 
@@ -723,26 +733,18 @@ public sealed partial class MainPage : Page
 
     // ─── Updater ────────────────────────────────────────────────────────────
 
-    /// <summary>WinUI throws when a second ContentDialog is shown, and in an async void handler that would close the app.</summary>
-    private async Task WaitForOpenDialogAsync()
-    {
-        while (VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is ContentDialog))
-        {
-            await Task.Delay(500);
-        }
-    }
-
     private async Task CheckForUpdatesAsync()
     {
         var update = await _updateService.CheckForUpdatesAsync();
-        if (update is null)
+        if (update is not null)
         {
-            return;
+            // The check takes a while on a slow connection, so the user may be busy with something else by now.
+            await _actions.RunAsync("update", () => OfferUpdateAsync(update));
         }
+    }
 
-        // The check takes a while on a slow connection, so the user may have opened a dialog meanwhile.
-        await WaitForOpenDialogAsync();
-
+    private async Task OfferUpdateAsync(UpdateInfo update)
+    {
         var confirmDownload = new ContentDialog
         {
             XamlRoot = XamlRoot,
@@ -776,7 +778,6 @@ public sealed partial class MainPage : Page
         }
         catch (Exception ex)
         {
-            // The caller is an async void event handler, so an escaping exception would close the app.
             StatusMessageText.Text = $"Update download failed: {ex.Message}";
             return;
         }
@@ -784,6 +785,8 @@ public sealed partial class MainPage : Page
         {
             downloading = false;
             progressDialog.Hide();
+            // It closes with an animation, and the question below cannot open before that is over.
+            await showTask;
         }
 
         var confirmRestart = new ContentDialog
