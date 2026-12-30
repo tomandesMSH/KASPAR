@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>29 tweaks, nothing hidden</h2>
+        <h2>36 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -737,6 +737,12 @@ const CATALOG = [
       name: "Dark mode", desc: "Switches the taskbar, Start and apps to the dark theme.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", DW, "0", "1"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme", DW, "0", "1") ] },
+    { id: "transparency", app: "Disable Transparency", appDesc: "Makes the taskbar and windows solid",
+      name: "Disable transparency", desc: "Turns off the see-through effect of the taskbar, Start and windows.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency", DW, "0", "1") ] },
+    { id: "alttab", app: "No Browser Tabs in Alt+Tab", appDesc: "Alt+Tab shows only windows, not Edge tabs",
+      name: "No browser tabs in Alt+Tab", desc: "Alt+Tab switches between windows only, without your recent Edge tabs.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "MultiTaskingAltTabFilter", DW, "3", "deleted") ] },
   ]},
   { app: "File Explorer & Taskbar", name: "File Explorer and taskbar", open: false, items: [
     { id: "fileext", app: "Show File Extensions", appDesc: "Shows .txt, .exe and the like in file names",
@@ -757,12 +763,23 @@ const CATALOG = [
     { id: "widgets", app: "Remove Widgets", appDesc: "Removes the Widgets board and its taskbar button",
       name: "Remove Widgets", desc: "Uses the Windows policy that turns off the Widgets board and its taskbar button. Needs a restart.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", DW, "0", "deleted") ] },
+    { id: "taskbarsearch", app: "Hide Taskbar Search", appDesc: "Removes the search box; press Win+S to search",
+      name: "Hide taskbar search", desc: "Removes the search box or icon from the taskbar. Win+S and typing in Start still search.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "SearchboxTaskbarMode", DW, "0", "deleted") ] },
+    { id: "taskview", app: "Hide Task View Button", appDesc: "Removes the button; Win+Tab still works",
+      name: "Hide Task View button", desc: "Removes the Task View button from the taskbar. Win+Tab still opens it.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowTaskViewButton", DW, "0", "1") ] },
+    { id: "compactview", app: "Compact File Lists", appDesc: "Less space between files in File Explorer (Win11)",
+      name: "Compact file lists", desc: "Puts files closer together in File Explorer on Windows 11, so more of them fit.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "UseCompactMode", DW, "1", "0") ] },
   ]},
   { app: "System & Performance", name: "System and performance", open: false, items: [
     { id: "powerplan", app: "Power Plan Manager", appDesc: "Switch to high-performance or battery saver anytime", interactive: true,
       name: "Power plan manager", desc: "Create, switch and delete power plans, like high performance or battery saver, from one dialog.", tag: "Safe", docs: "powerplan", note: "Calls powrprof.dll directly to duplicate, rename, activate or delete a scheme." },
     { id: "startupapps", app: "Startup Apps", appDesc: "Choose which programs start with Windows", interactive: true,
       name: "Startup apps", desc: "Lists the programs that start with Windows and turns each one on or off. Nothing is uninstalled.", tag: "Safe", docs: null, note: "Uses the same switch as Task Manager, under Explorer\\StartupApproved. The startup entry itself stays, so you can turn it on again at any time." },
+    { id: "freeupspace", app: "Free Up Space", appDesc: "Shows and deletes temporary files, old updates and more", interactive: true,
+      name: "Free up space", desc: "Shows how much space temporary files, old update downloads, crash reports and the Recycle Bin take, and deletes what you tick.", tag: "Moderate", docs: null, note: "Deletes temporary files older than a day and update downloads older than a week. Files in use are skipped and links are not followed. Deleted files cannot be restored." },
     { id: "devsetupregion", app: "Device Setup Region", appDesc: "Bypass region-locked Windows features", interactive: true,
       name: "Device setup region", desc: "Changes your region to reach features Windows only ships in some countries. Opens a dialog where you pick the country.", tag: "Moderate", docs: "devicesetupregion", writes: [
       r(HKCU, "Control Panel\\International\\Geo", "Name, Nation", SZ, "your country", "-"),
@@ -784,6 +801,11 @@ const CATALOG = [
       name: "Disable game recording", desc: "Stops Xbox Game Bar from capturing games, also in the background.", tag: "Safe", docs: null, writes: [
       r(HKCU, "System\\GameConfigStore", "GameDVR_Enabled", DW, "0", "1"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "AppCaptureEnabled", DW, "0", "1") ] },
+    { id: "mouseaccel", app: "Disable Mouse Acceleration", appDesc: "The pointer moves as far as your hand does",
+      name: "Disable mouse acceleration", desc: "Turns off “Enhance pointer precision”, so the pointer moves as far as your hand does, however fast.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Control Panel\\Mouse", "MouseSpeed", SZ, "\"0\"", "\"1\""),
+      r(HKCU, "Control Panel\\Mouse", "MouseThreshold1", SZ, "\"0\"", "\"6\""),
+      r(HKCU, "Control Panel\\Mouse", "MouseThreshold2", SZ, "\"0\"", "\"10\"") ] },
     { id: "faststartup", app: "Disable Fast Startup", appDesc: "Shuts the PC down fully, useful for dual boot",
       name: "Disable Fast Startup", desc: "Shut down really shuts down instead of hibernating part of Windows. Helps with dual boot; starting takes a little longer.", tag: "Moderate", docs: null, writes: [
       r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "HiberbootEnabled", DW, "0", "1") ] },
