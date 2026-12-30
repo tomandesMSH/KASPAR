@@ -525,5 +525,21 @@ public static class ScriptCatalog
                 },
             },
         },
+        new()
+        {
+            Name = "Network & Repair",
+            Scripts = new List<ScriptDefinition>
+            {
+                new()
+                {
+                    Id = "dnsservers",
+                    Name = "DNS Servers",
+                    Description = "Faster lookups, or blocks ads and malware everywhere",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = DnsServersDialog.ShowAsync,
+                    Interactive = true,
+                },
+            },
+        },
     };
 }

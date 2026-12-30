@@ -1,0 +1,190 @@
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+
+namespace KASPAR.Services.Tweaks;
+
+/// <summary>The DNS servers set by hand for one network adapter. Empty means automatic: Windows uses those of the network.</summary>
+internal sealed record DnsSetting(string Ipv4, string Ipv6)
+{
+    public static DnsSetting Automatic { get; } = new("", "");
+    public bool IsAutomatic => this == Automatic;
+    public override string ToString() => string.Join(",", new[] { Ipv4, Ipv6 }.Where(s => s.Length > 0)).Replace(",", ", ");
+}
+
+internal sealed record DnsProvider(string Name, string Description, IReadOnlyList<string> Ipv4, IReadOnlyList<string> Ipv6)
+{
+    public DnsSetting Setting => new(string.Join(",", Ipv4), string.Join(",", Ipv6));
+}
+
+/// <param name="Name">As in Windows, for example "Wi-Fi".</param>
+internal sealed record DnsAdapter(Guid Id, string Name, bool HasIpv6, DnsSetting Setting);
+
+/// <summary>Reads and changes the DNS servers of the network adapters that are connected right now.</summary>
+internal static class DnsServers
+{
+    /// <summary>Sets the servers of one adapter, separated by commas; an empty text means automatic.</summary>
+    internal delegate void Writer(Guid adapter, bool ipv6, string servers);
+
+    public static IReadOnlyList<DnsProvider> Providers { get; } =
+    [
+        new("Cloudflare", "Fast, blocks nothing",
+            ["1.1.1.1", "1.0.0.1"], ["2606:4700:4700::1111", "2606:4700:4700::1001"]),
+        new("Cloudflare Security", "Blocks sites with malware",
+            ["1.1.1.2", "1.0.0.2"], ["2606:4700:4700::1112", "2606:4700:4700::1002"]),
+        new("Quad9", "Blocks sites with malware, run by a non-profit",
+            ["9.9.9.9", "149.112.112.112"], ["2620:fe::fe", "2620:fe::9"]),
+        new("AdGuard", "Blocks ads and trackers in all programs",
+            ["94.140.14.14", "94.140.15.15"], ["2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"]),
+        new("Google", "Blocks nothing",
+            ["8.8.8.8", "8.8.4.4"], ["2001:4860:4860::8888", "2001:4860:4860::8844"]),
+    ];
+
+    /// <summary>Ethernet and Wi-Fi adapters with a way to the internet. VPNs are left out, they bring their own servers.</summary>
+    public static IReadOnlyList<DnsAdapter> ConnectedAdapters()
+    {
+        var registry = new SystemRegistryReader();
+        return NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up
+                && n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet
+                    or NetworkInterfaceType.Wireless80211
+                && n.GetIPProperties().GatewayAddresses.Count > 0
+                && Guid.TryParse(n.Id, out _))
+            .Select(n =>
+            {
+                var id = Guid.Parse(n.Id);
+                return new DnsAdapter(id, n.Name, n.Supports(NetworkInterfaceComponent.IPv6), Read(registry, id));
+            })
+            .ToList();
+    }
+
+    internal static DnsSetting Read(IRegistryReader registry, Guid adapter)
+    {
+        string Servers(string stack)
+        {
+            var path = $@"SYSTEM\CurrentControlSet\Services\{stack}\Parameters\Interfaces\{adapter:B}";
+            // Windows 11 keeps the servers of a single Wi-Fi network in ProfileNameServer, and they win.
+            foreach (var name in new[] { "ProfileNameServer", "NameServer" })
+            {
+                if (registry.ReadValue(RegistryHive.LocalMachine, path, name) is string text && Normalize(text) is { Length: > 0 } servers)
+                {
+                    return servers;
+                }
+            }
+            return "";
+        }
+        return new DnsSetting(Servers("Tcpip"), Servers("Tcpip6"));
+    }
+
+    /// <summary>Windows accepts commas and spaces between the servers.</summary>
+    private static string Normalize(string servers) =>
+        string.Join(",", servers.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>The provider an adapter uses, or null for automatic and for any other servers.</summary>
+    public static DnsProvider? ProviderOf(DnsAdapter adapter) => Providers.FirstOrDefault(p =>
+        string.Equals(p.Setting.Ipv4, adapter.Setting.Ipv4, StringComparison.OrdinalIgnoreCase)
+        && (!adapter.HasIpv6 || string.Equals(p.Setting.Ipv6, adapter.Setting.Ipv6, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>The servers the user had set before KASPAR changed them, or null if there were none.</summary>
+    public static DnsSetting? Earlier(DnsAdapter adapter, OriginalValueStore originals)
+    {
+        var ipv4 = originals.Find(Id(adapter, ipv6: false))?.Text;
+        var ipv6 = originals.Find(Id(adapter, ipv6: true))?.Text;
+        return ipv4 is null && ipv6 is null ? null : new DnsSetting(ipv4 ?? "", ipv6 ?? "");
+    }
+
+    public static void Set(DnsAdapter adapter, DnsSetting setting)
+    {
+        Set(adapter, setting, Write, OriginalValueStore.Default);
+        var now = Read(new SystemRegistryReader(), adapter.Id);
+        if (now.Ipv4 != setting.Ipv4 || (adapter.HasIpv6 && now.Ipv6 != setting.Ipv6))
+        {
+            throw new InvalidOperationException($"Windows still uses other servers for {adapter.Name}: "
+                + (now.IsAutomatic ? "automatic" : now.ToString()));
+        }
+    }
+
+    internal static void Set(DnsAdapter adapter, DnsSetting setting, Writer write, OriginalValueStore originals)
+    {
+        // Servers of the user's own, such as a Pi-hole or those of a company, are hard to find out again.
+        if (!adapter.Setting.IsAutomatic && ProviderOf(adapter) is null)
+        {
+            originals.Save(new Dictionary<string, SavedValue?>
+            {
+                [Id(adapter, ipv6: false)] = new(null, adapter.Setting.Ipv4),
+                [Id(adapter, ipv6: true)] = new(null, adapter.Setting.Ipv6),
+            });
+        }
+
+        write(adapter.Id, false, setting.Ipv4);
+        // Without this, Windows would go on asking the IPv6 servers of the network.
+        if (adapter.HasIpv6)
+        {
+            write(adapter.Id, true, setting.Ipv6);
+        }
+    }
+
+    /// <summary>Clears the answers Windows has saved. Not worth an error: they expire by themselves.</summary>
+    public static void ForgetAnswers()
+    {
+        try
+        {
+            SystemCommand.Run("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(30));
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private static string Id(DnsAdapter adapter, bool ipv6) => $@"DNS\{adapter.Id:B}\{(ipv6 ? "IPv6" : "IPv4")}";
+
+    // ─── Windows ────────────────────────────────────────────────────────────
+
+    private static void Write(Guid adapter, bool ipv6, string servers)
+    {
+        const ulong onlyIpv6 = 0x0001, nameServer = 0x0002, profileNameServer = 0x0200; // DNS_SETTING_*
+        var stack = ipv6 ? onlyIpv6 : 0;
+        // The servers of a single Wi-Fi network would win over the ones set here.
+        Set(new DnsInterfaceSettings { Flags = stack | profileNameServer, ProfileNameServer = "" }, required: false);
+        Set(new DnsInterfaceSettings { Flags = stack | nameServer, NameServer = servers }, required: true);
+
+        void Set(DnsInterfaceSettings settings, bool required)
+        {
+            settings.Version = 1;
+            uint error;
+            try
+            {
+                error = SetInterfaceDnsSettings(adapter, ref settings);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                throw new PlatformNotSupportedException("This needs Windows 10 version 2004 or newer.");
+            }
+            if (required && error != 0)
+            {
+                throw new InvalidOperationException(error == 5
+                    ? "Access denied - run KASPAR as administrator."
+                    : $"Windows did not accept the {(ipv6 ? "IPv6" : "IPv4")} servers (error {error}).");
+            }
+        }
+    }
+
+    /// <summary>DNS_INTERFACE_SETTINGS</summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DnsInterfaceSettings
+    {
+        public uint Version;
+        public ulong Flags;
+        public string? Domain;
+        public string? NameServer;
+        public string? SearchList;
+        public uint RegistrationEnabled;
+        public uint RegisterAdapterName;
+        public uint EnableLlmnr;
+        public uint QueryAdapterName;
+        public string? ProfileNameServer;
+    }
+
+    [DllImport("iphlpapi.dll", CharSet = CharSet.Unicode)]
+    private static extern uint SetInterfaceDnsSettings(Guid adapter, ref DnsInterfaceSettings settings);
+}
