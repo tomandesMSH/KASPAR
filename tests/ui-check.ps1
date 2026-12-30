@@ -338,6 +338,17 @@ function Select-Dns([string] $name) {
 }
 Click-Button 'Go to Network & Repair'
 Start-Sleep -Seconds 1
+# A double click on a tool that loads first. Two dialogs at once would close the app.
+$open = Wait-For 'the button of the DNS tool' { Find-Named 'Open DNS Servers' | Select-Object -First 1 }
+$invoke = $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+$invoke.Invoke()
+$invoke.Invoke()
+$cancel = { Find-Named 'Cancel' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1 }
+(Wait-For 'the DNS tool after a double click' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep -Seconds 2
+# If the second click only came when the dialog was there already, it counts as a new one.
+$again = & $cancel
+if ($again) { $again.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
 Select-Dns 'Cloudflare'
 Click-Button 'Compare speed'
 Wait-For 'the end of the speed test' {
@@ -376,5 +387,13 @@ Wait-For 'the repair in the status line' { Find-Named 'Fix Problems: repaired Pr
 if (Test-Path $printJob) { throw 'The print job is still there.' }
 if ((Get-Service Spooler).Status -ne 'Running') { throw 'The print service does not run.' }
 
-if ($process.HasExited) { throw "KASPAR.exe exited with code $($process.ExitCode)" }
-Stop-Process -Id $process.Id
+# The window must not close in the middle of something. Whether the restore point works does not matter here.
+Click-Button 'Restore Point'
+Start-Sleep -Milliseconds 200
+$process.CloseMainWindow() | Out-Null
+Wait-For 'the request to wait' { Find-Named 'Please wait. Stopping now*' } | Out-Null
+Save-Screenshot '21-close-while-busy'
+Click-Button 'Done - Close' -seconds 90
+Start-Sleep -Seconds 1
+$process.CloseMainWindow() | Out-Null
+if (-not $process.WaitForExit(15000)) { throw 'The window does not close when nothing is running.' }
