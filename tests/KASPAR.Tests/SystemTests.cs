@@ -44,6 +44,81 @@ public sealed class SystemTests : IDisposable
         Assert.Equal(expected, tweak.GetState(_registry));
     }
 
+    /// <summary>Another account is a second key in HKEY_USERS, so an extra one stands in for it here.</summary>
+    [SystemFact]
+    public void Tweaks_for_another_user_leave_this_account_alone()
+    {
+        Directory.CreateDirectory(_dir);
+        var file = Path.Combine(_dir, "user.hiv");
+        var name = "KASPAR_" + Guid.NewGuid().ToString("N");
+        // Any small key will do as the start of the other user's settings.
+        Assert.Equal(0, SystemCommand.Run("reg.exe", $@"save HKCU\Environment ""{file}""", TimeSpan.FromMinutes(1)));
+        Assert.Equal(0, SystemCommand.Run("reg.exe", $@"load HKU\{name} ""{file}""", TimeSpan.FromMinutes(1)));
+        try
+        {
+            var other = new SystemRegistry(name);
+            var originals = new OriginalValueStore(Path.Combine(_dir, "original.json"), () => name);
+            foreach (var tweak in ScriptCatalog.Categories.SelectMany(c => c.Scripts).Select(s => s.RegistryValues).OfType<RegistryTweak>())
+            {
+                var mine = MyValues(tweak);
+
+                tweak.Apply(other, originals);
+                Assert.Equal(TweakState.On, tweak.GetState(other));
+                Assert.Equal(mine, MyValues(tweak));
+
+                tweak.Revert(other, originals);
+                Assert.NotEqual(TweakState.On, tweak.GetState(other));
+                Assert.Equal(mine, MyValues(tweak));
+            }
+        }
+        finally
+        {
+            // Fails while a handle to the key is open, so this also finds one that is not closed.
+            Assert.Equal(0, SystemCommand.Run("reg.exe", $@"unload HKU\{name}", TimeSpan.FromMinutes(1)));
+        }
+    }
+
+    private List<(string Key, string Name, string Now)> MyValues(RegistryTweak tweak) =>
+        tweak.Describe(_registry, new OriginalValueStore(Path.Combine(_dir, "none.json")))
+            .Where(c => c.Key.StartsWith("HKEY_CURRENT_USER")).Select(c => (c.Key, c.Name, c.Now)).ToList();
+
+    [SystemFact]
+    public void A_user_is_reached_through_HKEY_USERS()
+    {
+        using var self = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var bySid = new SystemRegistry(self.User!.Value);
+        // Classes is a link to another file, and the classic right-click menu is stored there.
+        foreach (var path in new[] { @"Software\KASPAR test", @"Software\Classes\KASPAR.Test" })
+        {
+            try
+            {
+                bySid.WriteValue(RegistryHive.CurrentUser, path, "a", 1);
+                using (var key = Registry.CurrentUser.OpenSubKey(path))
+                {
+                    Assert.Equal(1, key?.GetValue("a"));
+                }
+                Assert.Equal(["a"], bySid.ValueNames(RegistryHive.CurrentUser, path));
+            }
+            finally
+            {
+                bySid.DeleteKey(RegistryHive.CurrentUser, path);
+            }
+            using var gone = Registry.CurrentUser.OpenSubKey(path);
+            Assert.Null(gone);
+        }
+    }
+
+    [SystemFact]
+    public void The_settings_of_a_missing_user_are_an_error()
+    {
+        var nobody = new SystemRegistry("S-1-5-21-1-2-3-4");
+        Assert.Throws<IOException>(() => nobody.WriteValue(RegistryHive.CurrentUser, @"Software\KASPAR test", "a", 1));
+        Assert.Equal(TweakState.Unknown, TweakLibrary.StartAds.GetState(nobody));
+    }
+
+    [SystemFact]
+    public void Nobody_else_is_signed_in_here() => Assert.Null(SignedInUser.Other);
+
     [SystemFact]
     public void Revert_restores_the_users_own_policy()
     {
