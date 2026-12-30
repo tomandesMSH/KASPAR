@@ -10,7 +10,21 @@ internal static class LocalAccountManager
 {
     private const int UserPrivUser = 1;
     private const int UserFlagScript = 0x0001;
+    private const int UserFlagPasswordNeverExpires = 0x10000;
     private const int ErrorMemberInAlias = 1378;
+    private const int MaxNameLength = 20;
+
+    /// <summary>What is wrong with a new account's name, as a user-facing message; null if nothing is.</summary>
+    public static string? CheckName(string username, string computerName)
+    {
+        const string forbidden = "\"/\\[]:;|=,+*?<>@";
+        return username.Length == 0 ? "Enter a username."
+            : username.Length > MaxNameLength ? $"Windows allows at most {MaxNameLength} characters."
+            : username.Any(c => forbidden.Contains(c) || char.IsControl(c)) ? $"These characters are not allowed: {string.Join(' ', forbidden.AsEnumerable())}"
+            : username.EndsWith('.') ? "The name cannot end with a dot."
+            : username.Equals(computerName, StringComparison.OrdinalIgnoreCase) ? "The name of this PC cannot be used."
+            : null;
+    }
 
     public static void Create(string username, string password, bool asAdmin)
     {
@@ -22,7 +36,8 @@ internal static class LocalAccountManager
             usri1_priv = UserPrivUser,
             usri1_home_dir = null,
             usri1_comment = null,
-            usri1_flags = UserFlagScript,
+            // Like an account made in Settings. Windows would otherwise ask for a new password after 42 days.
+            usri1_flags = UserFlagScript | UserFlagPasswordNeverExpires,
             usri1_script_path = null,
         };
 
@@ -34,10 +49,20 @@ internal static class LocalAccountManager
 
         // Unlike `net user /add`, NetUserAdd puts the account in no local group, and Windows does not offer
         // such an account on the sign-in screen.
-        AddToGroup(username, WellKnownSidType.BuiltinUsersSid);
-        if (asAdmin)
+        try
         {
-            AddToGroup(username, WellKnownSidType.BuiltinAdministratorsSid);
+            AddToGroup(username, WellKnownSidType.BuiltinUsersSid);
+            if (asAdmin)
+            {
+                AddToGroup(username, WellKnownSidType.BuiltinAdministratorsSid);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Half an account cannot sign in, and its name would be taken on the next try.
+            throw new InvalidOperationException(NetUserDel(null, username) == 0
+                ? $"The account was not created: {ex.Message}"
+                : $"The account was created, but is not complete: {ex.Message}", ex);
         }
     }
 
@@ -48,8 +73,7 @@ internal static class LocalAccountManager
         var status = NetLocalGroupAddMembers(null, group, 3, ref member, 1);
         if (status != 0 && status != ErrorMemberInAlias)
         {
-            throw new InvalidOperationException(
-                $"The account was created, but could not be added to {group}: {DescribeGroupError(status)}");
+            throw new InvalidOperationException($"it could not be added to {group}: {DescribeGroupError(status)}");
         }
     }
 
@@ -98,6 +122,9 @@ internal static class LocalAccountManager
 
     [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
     private static extern int NetUserAdd(string? servername, int level, ref UserInfo1 buf, out int parm_err);
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int NetUserDel(string? servername, string username);
 
     [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
     private static extern int NetLocalGroupAddMembers(string? servername, string groupname, int level, ref LocalGroupMembersInfo3 buf, int totalentries);

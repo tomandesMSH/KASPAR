@@ -2,6 +2,8 @@ using KASPAR.Models;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace KASPAR.Dialogs;
 
@@ -12,13 +14,20 @@ internal static class LocalAccountDialog
     {
         var usernameBox = new TextBox { Header = "Username", PlaceholderText = "e.g. Tom" };
         var passwordBox = new PasswordBox { Header = "Password", PlaceholderText = "Must meet this PC's password policy" };
+        var repeatBox = new PasswordBox { Header = "Password again" };
+        var problemText = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0x4D, 0x6D)),
+            Visibility = Visibility.Collapsed,
+        };
         var adminCheck = new CheckBox { Content = "Make this account an administrator" };
 
         var content = new StackPanel
         {
             Width = 360,
             Spacing = 12,
-            Children = { usernameBox, passwordBox, adminCheck },
+            Children = { usernameBox, passwordBox, repeatBox, adminCheck, problemText },
         };
 
         var dialog = new ContentDialog
@@ -34,10 +43,13 @@ internal static class LocalAccountDialog
         // Keep the dialog open on invalid input instead of closing it with nothing to show for it.
         dialog.PrimaryButtonClick += (_, args) =>
         {
-            if (string.IsNullOrWhiteSpace(usernameBox.Text))
+            var problem = LocalAccountManager.CheckName(usernameBox.Text.Trim(), Environment.MachineName)
+                ?? (passwordBox.Password != repeatBox.Password ? "The two passwords are not the same." : null);
+            if (problem is not null)
             {
                 args.Cancel = true;
-                usernameBox.Header = "Username (required)";
+                problemText.Text = problem;
+                problemText.Visibility = Visibility.Visible;
             }
         };
 

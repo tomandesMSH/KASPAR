@@ -3,9 +3,9 @@ name: Build and test
 on:
   push:
     branches: [main]
-    paths: ["src/**", "tests/**", ".github/workflows/build.yml"]
+    paths: ["src/**", "tests/**", "scripts/**", ".github/workflows/build.yml"]
   pull_request:
-    paths: ["src/**", "tests/**", ".github/workflows/build.yml"]
+    paths: ["src/**", "tests/**", "scripts/**", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
