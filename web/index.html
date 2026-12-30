@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>50 tweaks, nothing hidden</h2>
+        <h2>54 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -713,6 +713,21 @@ const CATALOG = [
     { id: "recall", app: "Disable Recall Snapshots", appDesc: "Stops Recall from saving pictures of your screen",
       name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", DW, "1", "deleted") ] },
+    { id: "clicktodo", app: "Disable Click to Do", appDesc: "Removes the AI actions for what is on your screen",
+      name: "Disable Click to Do", desc: "Uses the Windows policy that turns off Click to Do, which takes a picture of your screen and suggests AI actions for it. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableClickToDo", DW, "1", "deleted") ] },
+    { id: "notepadai", app: "Remove AI from Notepad", appDesc: "Hides Copilot and its writing tools in Notepad",
+      name: "Remove AI from Notepad", desc: "Uses Microsoft’s policy that turns off Copilot and its writing tools in Notepad.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\WindowsNotepad", "DisableAIFeatures", DW, "1", "deleted") ] },
+    { id: "paintai", app: "Remove AI from Paint", appDesc: "No Cocreator, Image Creator or generative fill",
+      name: "Remove AI from Paint", desc: "Turns off Cocreator, Image Creator and generative fill in Paint. Generative erase and removing the background stay, because Windows has no policy for them.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableCocreator", DW, "1", "deleted"),
+      r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableGenerativeFill", DW, "1", "deleted"),
+      r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableImageCreator", DW, "1", "deleted") ] },
+    { id: "browserai", app: "No AI Model in Browsers", appDesc: "Edge and Chrome no longer download a large AI model",
+      name: "No AI model in browsers", desc: "Edge and Chrome no longer download an AI model of several gigabytes, and delete the one they have. Both will say that they are managed.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Edge", "GenAILocalFoundationalModelSettings", DW, "1", "deleted"),
+      r(HKLM, "SOFTWARE\\Policies\\Google\\Chrome", "GenAILocalFoundationalModelSettings", DW, "1", "deleted") ] },
     { id: "apppermissions", app: "App Permissions", appDesc: "Who may use your camera, microphone and location", interactive: true,
       name: "App permissions", desc: "Shows which apps may use your camera, microphone and location and when they last did, and turns each one on or off.", tag: "Safe", docs: null, note: "Writes Allow or Deny to CapabilityAccessManager\\ConsentStore for your account, like the privacy pages of Windows Settings. Windows has a single switch for all desktop programs together, so those are only listed." },
     { id: "localaccount", app: "Local Account Setup", appDesc: "Helps you create a local account", interactive: true,
