@@ -89,6 +89,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "apppermissions",
+                    Name = "App Permissions",
+                    Description = "Who may use your camera, microphone and location",
+                    Tag = ScriptTag.Safe,
+                    Dialog = AppPermissionsDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "localaccount",
                     Name = "Local Account Setup",
                     Description = "Helps you create a local account",

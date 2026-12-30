@@ -216,6 +216,32 @@ public sealed class SystemTests : IDisposable
     }
 
     [SystemFact]
+    public void The_camera_can_be_turned_off_for_desktop_programs()
+    {
+        const string key = AppPermissions.ConsentStore + @"\webcam\NonPackaged";
+        PermissionSwitch Desktop() => AppPermissions.List()[0].DesktopPrograms!;
+        var before = _registry.ReadValue(RegistryHive.CurrentUser, key, "Value");
+        try
+        {
+            AppPermissions.SetAllowed(Desktop(), allowed: false);
+            Assert.False(Desktop().Allowed);
+            AppPermissions.SetAllowed(Desktop(), allowed: true);
+            Assert.True(Desktop().Allowed);
+        }
+        finally
+        {
+            if (before is null)
+            {
+                _registry.DeleteValue(RegistryHive.CurrentUser, key, "Value");
+            }
+            else
+            {
+                _registry.WriteValue(RegistryHive.CurrentUser, key, "Value", before);
+            }
+        }
+    }
+
+    [SystemFact]
     public void Drivers_can_be_saved_and_added_again()
     {
         PcBackup.Runner run = (tool, arguments) => SystemCommand.Run(tool, arguments, TimeSpan.FromMinutes(10));
