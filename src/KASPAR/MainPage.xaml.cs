@@ -595,6 +595,20 @@ public sealed partial class MainPage : Page
         }
     }
 
+    /// <summary>Runs or reverts one tweak from its right-click menu; the selection stays as it is.</summary>
+    private async void QuickAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: ScriptCardViewModel card })
+        {
+            return;
+        }
+
+        // Read before waiting, so it does what the menu said.
+        var revert = card.QuickActionReverts;
+        await WaitForOpenDialogAsync();
+        await (revert ? RevertAsync([card.Definition]) : RunAsync([card.Definition]));
+    }
+
     private async void ScriptDetails_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: ScriptCardViewModel card })
@@ -614,6 +628,13 @@ public sealed partial class MainPage : Page
                 await RevertAsync([card.Definition]);
                 break;
         }
+    }
+
+    private async void ThisPcNav_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshStates();
+        await WaitForOpenDialogAsync();
+        await PcInfoDialog.ShowAsync(XamlRoot, _registry, _allCards.Where(c => c.State == TweakState.On).Select(c => c.Name).ToList());
     }
 
     private async void HistoryNav_Click(object sender, RoutedEventArgs e)

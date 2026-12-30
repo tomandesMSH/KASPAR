@@ -17,13 +17,15 @@
         <converters:SelectedBrushConverter x:Key="CardBackgroundBrushConverter" SelectedColor="#182A2E" UnselectedColor="#141416" />
 
         <DataTemplate x:Key="ScriptCardTemplate" x:DataType="models:ScriptCardViewModel">
-            <Border Height="100"
+            <Border Height="120"
                     Background="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource CardBackgroundBrushConverter}}"
                     BorderBrush="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource CardBorderBrushConverter}}"
                     BorderThickness="1" CornerRadius="10"
-                    Padding="18" Tapped="ScriptCard_Tapped" Tag="{x:Bind}">
+                    Padding="18,14" Tapped="ScriptCard_Tapped" Tag="{x:Bind}">
                 <Border.ContextFlyout>
                     <MenuFlyout>
+                        <MenuFlyoutItem Text="{x:Bind QuickActionLabel, Mode=OneWay}" Tag="{x:Bind}" Click="QuickAction_Click" />
+                        <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="What this changes" Tag="{x:Bind}" Click="ScriptDetails_Click" />
                         <MenuFlyoutItem Text="Open documentation" Tag="{x:Bind}" Click="ScriptDocs_Click" />
                     </MenuFlyout>
@@ -38,7 +40,7 @@
                               Tag="{x:Bind}" Click="CardCheckBox_Click" AutomationProperties.Name="{x:Bind Name}" />
                     <StackPanel Grid.Column="1" Spacing="4" ToolTipService.ToolTip="{x:Bind Description}">
                         <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="15" Foreground="#E8E8F0" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind Description}" FontSize="11" Foreground="#5A5A6A" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Description}" FontSize="11" Foreground="#8A8A9A" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
@@ -73,7 +75,7 @@
                 <ItemsRepeater ItemsSource="{x:Bind VisibleScripts, Mode=OneWay}" ItemTemplate="{StaticResource ScriptCardTemplate}" Margin="0,12,0,0">
                     <ItemsRepeater.Layout>
                         <UniformGridLayout Orientation="Horizontal" MaximumRowsOrColumns="2" ItemsStretch="Fill"
-                                           MinItemWidth="200" MinItemHeight="100"
+                                           MinItemWidth="200" MinItemHeight="120"
                                            MinRowSpacing="12" MinColumnSpacing="12" />
                     </ItemsRepeater.Layout>
                 </ItemsRepeater>
@@ -121,6 +123,8 @@
                     <Button Content="Scripts" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                             Background="#1F3A40" Foreground="#04A2CC" BorderThickness="0" IsHitTestVisible="False" />
                     <ItemsControl x:Name="CategoryNav" ItemTemplate="{StaticResource CategoryNavTemplate}" Margin="0,0,0,6" />
+                    <Button Content="This PC" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="ThisPcNav_Click" />
                     <Button Content="History" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                             Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="HistoryNav_Click" />
                     <Button Content="About KASPAR" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"

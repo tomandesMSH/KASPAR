@@ -43,6 +43,7 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(StateLabel));
             OnPropertyChanged(nameof(StateBrush));
             OnPropertyChanged(nameof(StateHint));
+            OnPropertyChanged(nameof(QuickActionLabel));
         }
     }
 
@@ -67,6 +68,11 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
     public bool IsTool => Definition.Interactive;
     public bool HasState => !IsTool;
     public string OpenLabel => $"Open {Name}";
+
+    public bool QuickActionReverts => State == TweakState.On && Definition.Revert is not null;
+    /// <summary>What a click in the right-click menu does to this one tweak, whatever else is selected.</summary>
+    public string QuickActionLabel =>
+        IsTool ? "Open" : QuickActionReverts ? "Turn off now" : Definition.Detect is not null ? "Turn on now" : "Run now";
 
     public string DetailsLabel => $"What {Name} changes";
 

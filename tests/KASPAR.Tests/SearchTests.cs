@@ -40,6 +40,23 @@ public class SearchTests
         Assert.Equal(category.Scripts, category.VisibleScripts);
     }
 
+    [Theory]
+    [InlineData("darkmode", "Turn on now", "Turn off now")]
+    [InlineData("micvolume", "Run now", "Run now")] // never on or off
+    [InlineData("startupapps", "Open", "Open")]
+    public void Right_click_menu_offers_the_opposite_of_the_state(string id, string before, string afterApply)
+    {
+        var card = Catalog().SelectMany(c => c.Scripts).Single(s => s.Definition.Id == id);
+        var registry = new FakeRegistry();
+        card.RefreshState(registry);
+        Assert.Equal(before, card.QuickActionLabel);
+
+        registry.Values[(Microsoft.Win32.RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme")] = 0;
+        registry.Values[(Microsoft.Win32.RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme")] = 0;
+        card.RefreshState(registry);
+        Assert.Equal(afterApply, card.QuickActionLabel);
+    }
+
     [Fact]
     public void Summary_counts_only_tweaks_that_can_be_on()
     {
