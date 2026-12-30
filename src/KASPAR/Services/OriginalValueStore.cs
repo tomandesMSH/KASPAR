@@ -29,6 +29,15 @@ internal sealed class OriginalValueStore(string path)
         }
     }
 
+    /// <summary>The ids of all remembered values that start with <paramref name="prefix"/>.</summary>
+    public IReadOnlyList<string> Ids(string prefix)
+    {
+        lock (_lock)
+        {
+            return Values.Keys.Where(id => id.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        }
+    }
+
     /// <summary>Call before changing anything: it throws if the values cannot be saved. A null forgets the id.</summary>
     public void Save(IReadOnlyDictionary<string, SavedValue?> originals)
     {

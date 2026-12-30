@@ -199,6 +199,14 @@ public sealed class OriginalValueTests : IDisposable
         public bool Muted { get; set; }
     }
 
+    private sealed class FakeMicrophones(params FakeMicrophone[] connected) : IMicrophones
+    {
+        /// <summary>All connected ones unless a test says otherwise.</summary>
+        public IReadOnlyList<IMicrophone> Default { get; set; } = connected;
+        public IReadOnlyList<IMicrophone> Defaults() => Default;
+        public IMicrophone? Find(string id) => connected.FirstOrDefault(m => m.Id == id);
+    }
+
     [Theory]
     [InlineData(0.42f, false)]
     [InlineData(0.42f, true)]
@@ -208,20 +216,62 @@ public sealed class OriginalValueTests : IDisposable
     public void Microphone_gets_its_earlier_volume_back(float level, bool muted)
     {
         var mic = new FakeMicrophone("a") { Level = level, Muted = muted };
-        MicrophoneVolume.Apply(mic, Store());
-        MicrophoneVolume.Apply(mic, Store());
+        var mics = new FakeMicrophones(mic);
+        MicrophoneVolume.Apply(mics, Store());
+        MicrophoneVolume.Apply(mics, Store());
         Assert.Equal((1f, false), (mic.Level, mic.Muted));
 
-        MicrophoneVolume.Revert(mic, Store());
+        MicrophoneVolume.Revert(mics, Store());
         Assert.Equal((level, muted), (mic.Level, mic.Muted));
     }
 
     [Fact]
-    public void Microphone_volume_is_saved_per_device()
+    public void Microphone_for_calls_is_changed_and_put_back_too()
     {
-        MicrophoneVolume.Apply(new FakeMicrophone("a") { Level = 0.3f }, Store());
-        var other = new FakeMicrophone("b") { Level = 0.8f, Muted = true };
-        MicrophoneVolume.Revert(other, Store());
-        Assert.Equal((0f, false), (other.Level, other.Muted));
+        var desk = new FakeMicrophone("{0.0.1}.{desk}") { Level = 0.3f };
+        var headset = new FakeMicrophone("{0.0.1}.{headset}") { Level = 0.6f, Muted = true };
+        var mics = new FakeMicrophones(desk, headset);
+        MicrophoneVolume.Apply(mics, Store());
+        Assert.Equal((1f, 1f, false), (desk.Level, headset.Level, headset.Muted));
+
+        MicrophoneVolume.Revert(mics, Store());
+        Assert.Equal((0.3f, 0.6f, true), (desk.Level, headset.Level, headset.Muted));
+    }
+
+    [Fact]
+    public void Revert_leaves_a_microphone_alone_that_became_the_default_later()
+    {
+        var old = new FakeMicrophone("old") { Level = 0.3f };
+        var current = new FakeMicrophone("new") { Level = 0.8f };
+        var mics = new FakeMicrophones(old, current) { Default = [old] };
+        MicrophoneVolume.Apply(mics, Store());
+
+        mics.Default = [current];
+        MicrophoneVolume.Revert(mics, Store());
+        Assert.Equal((0.3f, 0.8f), (old.Level, current.Level));
+    }
+
+    [Fact]
+    public void Volume_of_an_unplugged_microphone_stays_saved_for_the_next_revert()
+    {
+        var desk = new FakeMicrophone("desk") { Level = 0.3f };
+        var headset = new FakeMicrophone("headset") { Level = 0.6f };
+        MicrophoneVolume.Apply(new FakeMicrophones(headset, desk), Store());
+
+        var error = Assert.Throws<InvalidOperationException>(() => MicrophoneVolume.Revert(new FakeMicrophones(desk), Store()));
+        Assert.Contains("not connected", error.Message);
+        Assert.Equal((0.3f, 1f), (desk.Level, headset.Level));
+
+        desk.Level = 0.5f; // changed by the user in the meantime
+        MicrophoneVolume.Revert(new FakeMicrophones(desk, headset), Store());
+        Assert.Equal((0.5f, 0.6f), (desk.Level, headset.Level));
+    }
+
+    [Fact]
+    public void Microphone_without_a_saved_volume_goes_to_zero()
+    {
+        var mic = new FakeMicrophone("a") { Level = 0.8f, Muted = true };
+        MicrophoneVolume.Revert(new FakeMicrophones(mic), Store());
+        Assert.Equal((0f, false), (mic.Level, mic.Muted));
     }
 }
