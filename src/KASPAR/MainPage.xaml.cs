@@ -19,6 +19,7 @@ public sealed partial class MainPage : Page
     private readonly IRegistryReader _registry = new SystemRegistryReader();
     private readonly AppliedTweakStore _applied = new(AppliedTweakStore.DefaultPath);
     private readonly HistoryStore _history = new(HistoryStore.DefaultPath);
+    private readonly UiStateStore _uiState = new(UiStateStore.DefaultPath);
     private IReadOnlyList<RevertedTweak> _reverted = [];
     /// <summary>The categories that were open before a search opened all of them; null while there is no search.</summary>
     private List<CategoryViewModel>? _openBeforeSearch;
@@ -36,6 +37,11 @@ public sealed partial class MainPage : Page
             .ToList();
         _allCards = _categories.SelectMany(c => c.Scripts).ToList();
 
+        RestoreOpenCategories();
+        foreach (var preset in PresetMenuItems())
+        {
+            PresetsMenu.Items.Add(preset);
+        }
         RefreshStates();
         UpdateRevertedBar();
         RevertedBar.IsOpen = _reverted.Count > 0;
@@ -58,6 +64,24 @@ public sealed partial class MainPage : Page
             AdminWarning.IsOpen = true;
         }
         await CheckForUpdatesAsync();
+    }
+
+    /// <summary>Opens the categories the user left open, or the first one on a new PC, so the page is never just headers.</summary>
+    private void RestoreOpenCategories()
+    {
+        var open = _uiState.LoadOpenCategories();
+        foreach (var category in _categories)
+        {
+            category.IsExpanded = open?.Contains(category.Name) ?? category == _categories[0];
+            category.PropertyChanged += (_, e) =>
+            {
+                // The search and "Only enabled" open everything by themselves; that is not the user's choice.
+                if (e.PropertyName == nameof(CategoryViewModel.IsExpanded) && _openBeforeSearch is null && OnlyOnToggle.IsChecked != true)
+                {
+                    _uiState.SaveOpenCategories(_categories.Where(c => c.IsExpanded).Select(c => c.Name));
+                }
+            };
+        }
     }
 
     // ─── State ──────────────────────────────────────────────────────────────
@@ -164,6 +188,31 @@ public sealed partial class MainPage : Page
     private void KeepReverted_Click(object sender, RoutedEventArgs e) =>
         StatusMessageText.Text = "Tweaks left as they are." + UpdateApplied(() => _applied.Remove(_reverted.Select(r => r.Script.Id)));
 
+    // ─── Presets ────────────────────────────────────────────────────────────
+
+    private IEnumerable<MenuFlyoutItem> PresetMenuItems() => TweakPreset.All.Select(preset =>
+    {
+        var item = new MenuFlyoutItem { Text = preset.Name };
+        ToolTipService.SetToolTip(item, preset.Description);
+        item.Click += async (_, _) =>
+        {
+            await WaitForOpenDialogAsync();
+            var plan = preset.ToProfile().Plan(_allCards.Select(c => c.Definition), _registry);
+            await ApplyPlanAsync(plan, "Applying Preset...", preset.Name, preset.Description);
+        };
+        return item;
+    });
+
+    /// <summary>Lets the user check and trim the plan, then turns on what is left of it.</summary>
+    private async Task ApplyPlanAsync(ProfilePlan plan, string runTitle, string title, string? description = null)
+    {
+        var chosen = await ImportProfileDialog.ShowAsync(XamlRoot, plan, title, description);
+        if (chosen.Count > 0)
+        {
+            await RunSilentAsync(chosen, runTitle);
+        }
+    }
+
     // ─── Profile export / import ────────────────────────────────────────────
     // Microsoft.Windows.Storage.Pickers, not Windows.Storage.Pickers: the latter fails in an elevated process.
 
@@ -223,10 +272,7 @@ public sealed partial class MainPage : Page
 
         // The update prompt may have appeared while the file picker was open.
         await WaitForOpenDialogAsync();
-        if (await ImportProfileDialog.ShowAsync(XamlRoot, plan))
-        {
-            await RunSilentAsync(plan.ToTurnOn.Select(t => t.Script).ToList(), "Applying Profile...");
-        }
+        await ApplyPlanAsync(plan, "Applying Profile...", "Import profile");
     }
 
     // ─── Selection ──────────────────────────────────────────────────────────

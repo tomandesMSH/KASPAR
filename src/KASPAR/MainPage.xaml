@@ -177,6 +177,11 @@
                 <Button Content="Select All" Click="SelectAll_Click" />
                 <Button Content="Clear" Click="SelectNone_Click" />
                 <ToggleButton x:Name="OnlyOnToggle" Content="Only enabled" Click="OnlyOn_Click" />
+                <DropDownButton Content="Presets" ToolTipService.ToolTip="Ready-made sets of tweaks, with a preview">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="PresetsMenu" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
                 <DropDownButton Content="Profile">
                     <DropDownButton.Flyout>
                         <MenuFlyout>

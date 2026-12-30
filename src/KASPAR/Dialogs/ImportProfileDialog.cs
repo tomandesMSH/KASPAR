@@ -1,29 +1,47 @@
+using KASPAR.Models;
 using KASPAR.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace KASPAR.Dialogs;
 
-/// <summary>Shows what importing a profile would change. Returns true only if the user confirms.</summary>
+/// <summary>Shows what a profile or preset would change. Returns the tweaks to turn on; none if the user cancelled.</summary>
 internal static class ImportProfileDialog
 {
-    public static async Task<bool> ShowAsync(XamlRoot xamlRoot, ProfilePlan plan)
+    public static async Task<List<ScriptDefinition>> ShowAsync(
+        XamlRoot xamlRoot, ProfilePlan plan, string title = "Import profile", string? description = null)
     {
         var content = new StackPanel { Width = 400, Spacing = 14 };
-        void AddSection(string title, IEnumerable<string> lines) => content.Children.Add(new StackPanel
+        TextBlock Heading(string text) => new() { Text = text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        void AddSection(string heading, IEnumerable<string> lines) => content.Children.Add(new StackPanel
         {
             Spacing = 4,
             Children =
             {
-                new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Heading(heading),
                 new TextBlock { Text = string.Join("\n", lines), TextWrapping = TextWrapping.Wrap },
             },
         });
 
+        if (description is not null)
+        {
+            content.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap });
+        }
+
         var changes = plan.ToTurnOn.Count > 0;
+        var choices = plan.ToTurnOn.Select(t => (t.Script, Box: new CheckBox
+        {
+            Content = $"{t.Script.Name}: {t.State} \u2192 On",
+            IsChecked = true,
+        })).ToList();
         if (changes)
         {
-            AddSection($"Will change ({plan.ToTurnOn.Count})", plan.ToTurnOn.Select(t => $"{t.Script.Name}: {t.State} \u2192 On"));
+            var section = new StackPanel { Children = { Heading($"Will change ({plan.ToTurnOn.Count})") } };
+            foreach (var (_, box) in choices)
+            {
+                section.Children.Add(box);
+            }
+            content.Children.Add(section);
         }
         if (plan.AlreadyOn.Count > 0)
         {
@@ -35,7 +53,7 @@ internal static class ImportProfileDialog
         }
         content.Children.Add(new TextBlock
         {
-            Text = "Tweaks that are not in the profile stay as they are.",
+            Text = "Tweaks that are not listed here stay as they are.",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.7,
         });
@@ -43,12 +61,26 @@ internal static class ImportProfileDialog
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
-            Title = changes ? "Import profile" : "Nothing to change",
-            Content = new ScrollViewer { Content = content, MaxHeight = 360 },
-            PrimaryButtonText = changes ? $"Apply ({plan.ToTurnOn.Count})" : "",
+            Title = changes ? title : $"{title}: nothing to change",
+            Content = new ScrollViewer { Content = content, MaxHeight = 360, Padding = new Thickness(0, 0, 14, 0) },
+            PrimaryButtonText = changes ? $"Apply ({choices.Count})" : "",
             CloseButtonText = changes ? "Cancel" : "Close",
             DefaultButton = changes ? ContentDialogButton.Primary : ContentDialogButton.Close,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        void UpdateCount(object sender, RoutedEventArgs e)
+        {
+            var count = choices.Count(c => c.Box.IsChecked == true);
+            dialog.PrimaryButtonText = $"Apply ({count})";
+            dialog.IsPrimaryButtonEnabled = count > 0;
+        }
+        foreach (var (_, box) in choices)
+        {
+            box.Checked += UpdateCount;
+            box.Unchecked += UpdateCount;
+        }
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary
+            ? choices.Where(c => c.Box.IsChecked == true).Select(c => c.Script).ToList()
+            : [];
     }
 }

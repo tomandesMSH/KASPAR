@@ -13,7 +13,9 @@ internal sealed record TweakProfile(string? Format, int Version, IReadOnlyList<s
 
     /// <summary>Everything that is On right now. Partial and Unknown tweaks are left out.</summary>
     public static TweakProfile FromCurrentState(IEnumerable<ScriptDefinition> scripts, IRegistryReader reader) =>
-        new(FormatName, CurrentVersion, scripts.Where(s => s.GetState(reader) == TweakState.On).Select(s => s.Id).ToList());
+        FromIds(scripts.Where(s => s.GetState(reader) == TweakState.On).Select(s => s.Id).ToList());
+
+    public static TweakProfile FromIds(IReadOnlyList<string> ids) => new(FormatName, CurrentVersion, ids);
 
     public string ToJson() => JsonSerializer.Serialize(this, TweakProfileJson.Default.TweakProfile);
 
