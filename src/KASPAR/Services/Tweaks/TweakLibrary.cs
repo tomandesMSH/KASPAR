@@ -312,7 +312,9 @@ internal static class TweakLibrary
     internal static void RestartExplorer()
     {
         var oldShell = ShellProcessId();
-        using (var kill = Process.Start(new ProcessStartInfo("taskkill.exe", "/im explorer.exe /f")
+        // Without the session it would also close the desktop of other users who are signed in.
+        using var self = Process.GetCurrentProcess();
+        using (var kill = Process.Start(new ProcessStartInfo("taskkill.exe", $"/f /im explorer.exe /fi \"SESSION eq {self.SessionId}\"")
         {
             UseShellExecute = false,
             CreateNoWindow = true,
