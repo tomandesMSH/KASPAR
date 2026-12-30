@@ -659,18 +659,59 @@ public sealed partial class MainPage : Page
 
     private async Task CreateRestorePointAsync()
     {
+        var obstacle = RestorePoint.Obstacle(_registry);
+        if (obstacle != RestorePointObstacle.None && !await AskToTurnOnProtectionAsync(obstacle))
+        {
+            StatusMessageText.Text = "No restore point was created, because restore points are off in Windows.";
+            return;
+        }
+
         var dialog = new RunProgressDialog(XamlRoot, "Creating Restore Point...");
         var shown = dialog.ShowAsync();
 
-        dialog.AddLog("Creating restore point...", RunProgressDialog.LineStyle.Running);
-        var result = await ScriptRunner.RunTweakAsync(RestorePoint.Create);
-        _history.Add("Restore point", "Create", result);
+        var result = new ScriptResult(true, "");
+        if (obstacle == RestorePointObstacle.TurnedOff)
+        {
+            dialog.AddLog("Turning on System Protection...", RunProgressDialog.LineStyle.Running);
+            result = await ScriptRunner.RunTweakAsync(RestorePoint.TurnOn);
+            _history.Add("System Protection", "Turn on", result);
+        }
+        if (result.Success)
+        {
+            dialog.AddLog("Creating restore point...", RunProgressDialog.LineStyle.Running);
+            result = await ScriptRunner.RunTweakAsync(RestorePoint.Create);
+            _history.Add("Restore point", "Create", result);
+        }
         dialog.AddLog(
             result.Success ? "Restore point created successfully." : $"Failed: {result.Message}",
             result.Success ? RunProgressDialog.LineStyle.Ok : RunProgressDialog.LineStyle.Error);
         dialog.SetProgress(100);
         dialog.Finish();
         await shown;
+    }
+
+    /// <summary>Returns true if the user wants System Protection on. If a policy forbids it, this only says so.</summary>
+    private async Task<bool> AskToTurnOnProtectionAsync(RestorePointObstacle obstacle)
+    {
+        var canTurnOn = obstacle == RestorePointObstacle.TurnedOff;
+        var question = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = canTurnOn ? "Turn on System Protection?" : "Restore points are turned off by a policy.",
+            Content = new TextBlock
+            {
+                Text = canTurnOn
+                    ? "Windows cannot create restore points, because System Protection is off on this PC. KASPAR can turn it on for the "
+                        + "Windows drive and then create one. Windows will use some space on that drive for restore points."
+                    : "Your organization or another program does not allow System Restore on this PC, so KASPAR cannot create a restore "
+                        + "point. Revert still works for every tweak that has it.",
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = canTurnOn ? "Turn on and create" : "",
+            CloseButtonText = canTurnOn ? "Cancel" : "Close",
+            DefaultButton = canTurnOn ? ContentDialogButton.Primary : ContentDialogButton.Close,
+        };
+        return await question.ShowAsync() == ContentDialogResult.Primary;
     }
 
     // ─── Details / history ──────────────────────────────────────────────────

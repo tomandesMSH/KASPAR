@@ -4,22 +4,47 @@ using Microsoft.Win32;
 
 namespace KASPAR.Services.Tweaks;
 
+/// <summary>Why Windows would refuse to create a restore point.</summary>
+internal enum RestorePointObstacle
+{
+    None,
+    /// <summary>System Protection is off, as on many new PCs. <see cref="RestorePoint.TurnOn"/> helps.</summary>
+    TurnedOff,
+    /// <summary>Turned off by a policy, so only whoever set it can turn it on.</summary>
+    BlockedByPolicy,
+}
+
 /// <summary>Creates a System Restore point (replaces RestorePoint_Apply.exe + restorepointhelper.ps1).</summary>
 internal static class RestorePoint
 {
-    private const string Script = """
-        # Progress records would end up in the redirected stderr as CLIXML.
-        $ProgressPreference = 'SilentlyContinue'
-        try {
-            Checkpoint-Computer -Description 'KASPAR Restore Point' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop
-        } catch {
-            [Console]::Error.WriteLine("Failed to create restore point: $_")
-            exit 1
-        }
-        """;
-
     private const string SettingsPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore";
+    private const string PolicyPath = @"SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore";
+    private const string ProductPath = @"SYSTEM\CurrentControlSet\Control\ProductOptions";
     private const string FrequencyName = "SystemRestorePointCreationFrequency";
+
+    /// <summary>Only reports what is certain; anything else shows when Windows is asked to create the restore point.</summary>
+    public static RestorePointObstacle Obstacle(IRegistryReader registry)
+    {
+        try
+        {
+            // Windows Server has no System Restore, so there is nothing to turn on.
+            if (registry.ReadValue(RegistryHive.LocalMachine, ProductPath, "ProductType") is not "WinNT")
+            {
+                return RestorePointObstacle.None;
+            }
+            return registry.ReadValue(RegistryHive.LocalMachine, PolicyPath, "DisableSR") is 1 ? RestorePointObstacle.BlockedByPolicy
+                : registry.ReadValue(RegistryHive.LocalMachine, SettingsPath, "RPSessionInterval") is 0 ? RestorePointObstacle.TurnedOff
+                : RestorePointObstacle.None;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return RestorePointObstacle.None;
+        }
+    }
+
+    /// <summary>Turns System Protection on for the drive Windows is on.</summary>
+    public static void TurnOn() => RunScript(
+        "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\" -ErrorAction Stop", "Failed to turn on System Protection");
 
     public static void Create()
     {
@@ -32,7 +57,8 @@ internal static class RestorePoint
         key.SetValue(FrequencyName, 0, RegistryValueKind.DWord);
         try
         {
-            RunScript();
+            RunScript("Checkpoint-Computer -Description 'KASPAR Restore Point' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop",
+                "Failed to create restore point");
         }
         finally
         {
@@ -47,9 +73,19 @@ internal static class RestorePoint
         }
     }
 
-    private static void RunScript()
+    private static void RunScript(string command, string failure)
     {
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(Script));
+        var script = $$"""
+            # Progress records would end up in the redirected stderr as CLIXML.
+            $ProgressPreference = 'SilentlyContinue'
+            try {
+                {{command}}
+            } catch {
+                [Console]::Error.WriteLine("{{failure}}: $_")
+                exit 1
+            }
+            """;
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
 
         using var process = new Process
         {
@@ -71,7 +107,7 @@ internal static class RestorePoint
         if (!process.WaitForExit(60_000))
         {
             try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
-            throw new TimeoutException("Restore point creation timed out.");
+            throw new TimeoutException($"{failure}: Windows did not finish in time.");
         }
 
         if (process.ExitCode != 0)
