@@ -8,11 +8,16 @@ $automation = [System.Windows.Automation.AutomationElement]
 $descendants = [System.Windows.Automation.TreeScope]::Descendants
 New-Item -ItemType Directory -Force $Screenshots | Out-Null
 
+# Tooltips, menus and dialogs can close while they are being read. That is no error, just a reason to look again.
+function Test-Vanished($problem) {
+    $problem.Exception.GetBaseException() -is [System.Windows.Automation.ElementNotAvailableException]
+}
+
 function Wait-For([string] $what, [scriptblock] $condition, [int] $seconds = 30) {
     $deadline = (Get-Date).AddSeconds($seconds)
     do {
         if ($process.HasExited) { throw "KASPAR.exe exited with code $($process.ExitCode) while waiting for: $what" }
-        $found = & $condition
+        $found = try { & $condition } catch { if (Test-Vanished $_) { $null } else { throw } }
         if ($found) { Write-Host "OK: $what"; return $found }
         Start-Sleep -Milliseconds 500
     } until ((Get-Date) -gt $deadline)
@@ -31,8 +36,14 @@ function Save-Screenshot([string] $name) {
 function Find-Named([string] $pattern) {
     $ofApp = [System.Windows.Automation.PropertyCondition]::new($automation::ProcessIdProperty, $process.Id)
     $automation::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $ofApp) |
-        ForEach-Object { $_.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition) } |
-        Where-Object { $_.Current.Name -like $pattern -and -not $_.Current.IsOffscreen }
+        ForEach-Object {
+            try { $_.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition) }
+            catch { if (-not (Test-Vanished $_)) { throw } }
+        } |
+        Where-Object {
+            try { $_.Current.Name -like $pattern -and -not $_.Current.IsOffscreen }
+            catch { if (Test-Vanished $_) { $false } else { throw } }
+        }
 }
 
 # How many tweaks the text under the title counts as on. Windows may have some of them on from the start.
@@ -103,7 +114,8 @@ Wait-For 'the File Explorer and taskbar category' { Find-Named 'Show Hidden File
 Save-Screenshot '5-explorer-and-taskbar'
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
 
-$onBefore = Get-OnCount
+# As text, because Wait-For would take the number 0 for "not found".
+$onBefore = [int] (Wait-For 'summary before the preset' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
 Click-Button 'Presets'
 Wait-For 'the presets' { Find-Named 'Less ads and tracking' } | Out-Null
 Save-Screenshot '6-presets'
