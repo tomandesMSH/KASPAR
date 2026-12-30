@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>36 tweaks, nothing hidden</h2>
+        <h2>43 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -716,6 +716,23 @@ const CATALOG = [
     { id: "localaccount", app: "Local Account Setup", appDesc: "Helps you create a local account", interactive: true,
       name: "Local account setup", desc: "Creates a local Windows account, no Microsoft account needed. Opens a dialog where you choose the name and password.", tag: "Moderate", docs: "localaccount", note: "Creates the account through netapi32, the same API behind net user." },
   ]},
+  { app: "Apps & Updates", name: "Apps and updates", open: true, items: [
+    { id: "uninstallapps", app: "Uninstall Apps", appDesc: "Removes apps that came with Windows or from the Store", interactive: true,
+      name: "Uninstall apps", desc: "Lists the apps that came with Windows or from the Microsoft Store and removes the ones you tick, several at once.", tag: "Moderate", docs: null, note: "Uses the same Windows function as Settings, for your account only. Settings and data of the app are deleted too. Apps that Windows or other programs need, such as the Store, are not listed." },
+    { id: "suggestedapps", app: "No Suggested App Installs", appDesc: "Stops Windows from installing promoted apps by itself",
+      name: "No suggested app installs", desc: "Stops Windows from adding promoted apps to Start by itself. Apps that are already there stay.", tag: "Safe", docs: null, writes: [
+      r(HKCU, CDM, "SilentInstalledAppsEnabled", DW, "0", "1") ] },
+    { id: "edgebackground", app: "Stop Edge in Background", appDesc: "Edge no longer starts early or stays running when closed",
+      name: "Stop Edge in the background", desc: "Edge no longer loads at sign-in or keeps running after you close it. Edge will say that it is managed. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Edge", "StartupBoostEnabled", DW, "0", "deleted"),
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Edge", "BackgroundModeEnabled", DW, "0", "deleted") ] },
+    { id: "updatesharing", app: "Don't Share Updates", appDesc: "Stops sending downloaded updates to other PCs",
+      name: "Don't share updates", desc: "Windows gets updates from Microsoft only, and no longer sends them on to other PCs over your connection.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "DODownloadMode", DW, "0", "deleted") ] },
+    { id: "restartnotice", app: "Restart Notifications", appDesc: "Windows tells you when an update needs a restart",
+      name: "Restart notifications", desc: "Windows shows a notification when an update needs a restart, so it does not come as a surprise.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "RestartNotificationsAllowed2", DW, "1", "deleted") ] },
+  ]},
   { app: "UI & Shell Tweaks", name: "UI and shell", open: true, items: [
     { id: "classicroclick", app: "Classic Right-Click Menu", appDesc: "Restores the full context menu (Win10)",
       name: "Classic right-click menu", desc: "Brings back the full Windows 10 context menu, without “Show more options”. Explorer restarts to apply it.", tag: "Safe", docs: "rmenu", writes: [
@@ -743,6 +760,12 @@ const CATALOG = [
     { id: "alttab", app: "No Browser Tabs in Alt+Tab", appDesc: "Alt+Tab shows only windows, not Edge tabs",
       name: "No browser tabs in Alt+Tab", desc: "Alt+Tab switches between windows only, without your recent Edge tabs.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "MultiTaskingAltTabFilter", DW, "3", "deleted") ] },
+    { id: "fastermenus", app: "Faster Menus", appDesc: "Submenus open almost without a delay",
+      name: "Faster menus", desc: "Submenus open after 0.1 seconds instead of 0.4.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Control Panel\\Desktop", "MenuShowDelay", SZ, "\"100\"", "\"400\"") ] },
+    { id: "clipboardhistory", app: "Clipboard History", appDesc: "Win+V shows the last things you copied",
+      name: "Clipboard history", desc: "Keeps the last things you copied, so Win+V can paste any of them. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Clipboard", "EnableClipboardHistory", DW, "1", "deleted") ] },
   ]},
   { app: "File Explorer & Taskbar", name: "File Explorer and taskbar", open: false, items: [
     { id: "fileext", app: "Show File Extensions", appDesc: "Shows .txt, .exe and the like in file names",
