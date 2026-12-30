@@ -26,6 +26,7 @@
                     <MenuFlyout>
                         <MenuFlyoutItem Text="{x:Bind QuickActionLabel, Mode=OneWay}" Tag="{x:Bind}" Click="QuickAction_Click" />
                         <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="{x:Bind PinMenuLabel, Mode=OneWay}" Tag="{x:Bind}" Click="Pin_Click" />
                         <MenuFlyoutItem Text="What this changes" Tag="{x:Bind}" Click="ScriptDetails_Click" />
                         <MenuFlyoutItem Text="Open documentation" Tag="{x:Bind}" Click="ScriptDocs_Click" />
                     </MenuFlyout>
@@ -53,11 +54,18 @@
                                 <TextBlock Text="{x:Bind TagLabel}" FontSize="9" Foreground="Black" />
                             </Border>
                         </StackPanel>
-                        <Button Content="Open" FontSize="12" Padding="12,3" HorizontalAlignment="Right" Visibility="{x:Bind IsTool}"
-                                Tag="{x:Bind}" Click="OpenTool_Click" Tapped="CardButton_Tapped" AutomationProperties.Name="{x:Bind OpenLabel}" />
-                        <TextBlock Text="{x:Bind StateLabel, Mode=OneWay}" Foreground="{x:Bind StateBrush, Mode=OneWay}" Visibility="{x:Bind HasState}"
-                                   ToolTipService.ToolTip="{x:Bind StateHint, Mode=OneWay}"
-                                   FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                            <Button Width="22" Height="20" Padding="0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                    Tag="{x:Bind}" Click="Pin_Click" Tapped="CardButton_Tapped"
+                                    AutomationProperties.Name="{x:Bind PinLabel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PinMenuLabel, Mode=OneWay}">
+                                <FontIcon Glyph="{x:Bind PinGlyph, Mode=OneWay}" FontSize="12" Foreground="#8A8A9A" />
+                            </Button>
+                            <Button Content="Open" FontSize="12" Padding="12,3" Visibility="{x:Bind IsTool}"
+                                    Tag="{x:Bind}" Click="OpenTool_Click" Tapped="CardButton_Tapped" AutomationProperties.Name="{x:Bind OpenLabel}" />
+                            <TextBlock Text="{x:Bind StateLabel, Mode=OneWay}" Foreground="{x:Bind StateBrush, Mode=OneWay}" Visibility="{x:Bind HasState}"
+                                       ToolTipService.ToolTip="{x:Bind StateHint, Mode=OneWay}"
+                                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -226,12 +234,28 @@
             <ScrollViewer Grid.Row="4" Margin="32,8,32,0">
                 <StackPanel>
                     <TextBlock x:Name="NoneVisibleText" Foreground="#8A8A9A" Margin="0,20,0,0" Visibility="Collapsed" />
+                    <StackPanel x:Name="PinnedPanel" Margin="17,20,17,0" Spacing="12" Visibility="Collapsed">
+                        <TextBlock Text="Pinned" FontSize="10" Foreground="#5A5A6A" CharacterSpacing="150" />
+                        <ItemsRepeater x:Name="PinnedList" ItemTemplate="{StaticResource ScriptCardTemplate}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout Orientation="Horizontal" MaximumRowsOrColumns="2" ItemsStretch="Fill"
+                                                   MinItemWidth="200" MinItemHeight="120"
+                                                   MinRowSpacing="12" MinColumnSpacing="12" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
+                    </StackPanel>
                     <ItemsControl x:Name="CategoriesList" ItemTemplate="{StaticResource CategoryTemplate}" />
                 </StackPanel>
             </ScrollViewer>
 
-            <Grid Grid.Row="5" Background="#141416" Height="28" Padding="20,0">
-                <TextBlock x:Name="StatusMessageText" Text="KASPAR ready." Foreground="#5A5A6A" FontSize="10" VerticalAlignment="Center" />
+            <Grid Grid.Row="5" Background="#141416" Height="28" Padding="20,0" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusMessageText" Text="KASPAR ready." Foreground="#5A5A6A" FontSize="10" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+                <Button x:Name="UndoButton" Grid.Column="1" Visibility="Collapsed" Click="Undo_Click" FontSize="11" Padding="10,1" VerticalAlignment="Center" />
             </Grid>
         </Grid>
     </Grid>

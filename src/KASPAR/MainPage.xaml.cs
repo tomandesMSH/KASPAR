@@ -26,6 +26,9 @@ public sealed partial class MainPage : Page
     private List<CategoryViewModel>? _openBeforeSearch;
     /// <summary>Names of the tweaks changed since KASPAR started that Windows picks up only after a restart.</summary>
     private readonly SortedSet<string> _waitingForRestart = [];
+    private readonly List<ScriptCardViewModel> _pinned;
+    /// <summary>The tweaks the last run turned on, for the Undo button.</summary>
+    private List<ScriptDefinition> _undo = [];
 
     public MainPage()
     {
@@ -39,6 +42,13 @@ public sealed partial class MainPage : Page
             })
             .ToList();
         _allCards = _categories.SelectMany(c => c.Scripts).ToList();
+
+        _pinned = _uiState.LoadPinned()
+            .Select(id => _allCards.Find(c => c.Definition.Id == id))
+            .OfType<ScriptCardViewModel>()
+            .ToList();
+        _pinned.ForEach(c => c.IsPinned = true);
+        PinnedList.ItemsSource = _pinned.ToList();
 
         RestoreOpenCategories();
         foreach (var preset in PresetMenuItems())
@@ -108,11 +118,40 @@ public sealed partial class MainPage : Page
         {
             category.ApplyFilter(onlyOn, search);
         }
+        ShowPinned();
         NoneVisibleText.Text = search.Length == 0 ? "No enabled tweaks."
             : onlyOn ? $"No enabled tweaks match \"{search}\"."
             : $"No tweaks match \"{search}\".";
         NoneVisibleText.Visibility = _categories.Any(c => c.HasVisibleScripts) ? Visibility.Collapsed : Visibility.Visible;
         UpdateSelectionUi();
+    }
+
+    /// <summary>A search or "Only enabled" is about finding cards in the categories, so the pinned ones make room.</summary>
+    private void ShowPinned() => PinnedPanel.Visibility =
+        _pinned.Count > 0 && OnlyOnToggle.IsChecked != true && string.IsNullOrWhiteSpace(SearchBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: ScriptCardViewModel card })
+        {
+            return;
+        }
+
+        card.IsPinned = !card.IsPinned;
+        if (card.IsPinned)
+        {
+            _pinned.Add(card);
+        }
+        else
+        {
+            _pinned.Remove(card);
+        }
+        _uiState.SavePinned(_pinned.Select(c => c.Definition.Id));
+        PinnedList.ItemsSource = _pinned.ToList();
+        ShowPinned();
+        StatusMessageText.Text = card.IsPinned ? $"{card.Name} is pinned to the top of the page." : $"{card.Name} is no longer pinned.";
     }
 
     private void OnlyOn_Click(object sender, RoutedEventArgs e)
@@ -417,6 +456,8 @@ public sealed partial class MainPage : Page
 
         int succeeded = 0, failed = 0;
         var completed = new List<ScriptDefinition>();
+        // Undo must not turn off what was on before this run.
+        var alreadyOn = silent.Where(s => s.GetState(_registry) == TweakState.On).ToHashSet();
         for (var i = 0; i < silent.Count; i++)
         {
             var s = silent[i];
@@ -446,10 +487,26 @@ public sealed partial class MainPage : Page
 
         RefreshStates();
         RemindToRestart(completed);
+        OfferUndo(completed.Where(s => s.Revert is not null && !alreadyOn.Contains(s)));
         // Only tweaks confirmed as On are remembered; the rest could never be told apart from a revert by Windows.
         var turnedOn = completed.Where(s => s.GetState(_registry) == TweakState.On).Select(s => s.Id);
         var warning = UpdateApplied(() => _applied.Add(turnedOn, WindowsBuild.Current(_registry)));
         StatusMessageText.Text = $"Last run: {succeeded}/{silent.Count} scripts OK" + warning;
+    }
+
+    /// <summary>Shows the Undo button for these tweaks, or hides it if there are none.</summary>
+    private void OfferUndo(IEnumerable<ScriptDefinition> turnedOn)
+    {
+        _undo = turnedOn.ToList();
+        UndoButton.Content = $"Undo last run ({_undo.Count})";
+        ToolTipService.SetToolTip(UndoButton, "Reverts: " + string.Join(", ", _undo.Select(s => s.Name)));
+        UndoButton.Visibility = _undo.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        await WaitForOpenDialogAsync();
+        await RevertAsync(_undo);
     }
 
     private static string RestartHint(ScriptDefinition s) => s.NeedsRestart ? ", restart the PC to see the change" : "";
@@ -561,6 +618,8 @@ public sealed partial class MainPage : Page
 
         RefreshStates();
         RemindToRestart(reverted);
+        // What failed can be tried again; the rest of the last run stays undoable.
+        OfferUndo(_undo.Except(reverted));
         // Even a failed or timed-out revert means the user no longer wants the tweak, so stop watching it.
         var warning = UpdateApplied(() => _applied.Remove(toRevert.Select(s => s.Id)));
         StatusMessageText.Text = $"Last revert: {succeeded}/{toRevert.Count} scripts OK" + warning;

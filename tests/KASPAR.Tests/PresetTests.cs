@@ -50,4 +50,30 @@ public sealed class PresetTests : IDisposable
         File.WriteAllText(path, "{ broken");
         Assert.Null(store.LoadOpenCategories());
     }
+
+    [Fact]
+    public void Pinned_tweaks_and_open_categories_do_not_overwrite_each_other()
+    {
+        var store = new UiStateStore(Path.Combine(_dir, "ui-state.json"));
+        Assert.Empty(store.LoadPinned());
+
+        store.SaveOpenCategories(["A"]);
+        store.SavePinned(["darkmode", "endtask"]);
+        store.SaveOpenCategories(["B"]);
+
+        Assert.Equal(["darkmode", "endtask"], store.LoadPinned());
+        Assert.Equal(["B"], store.LoadOpenCategories());
+    }
+
+    /// <summary>The file of a version without pins.</summary>
+    [Fact]
+    public void An_older_file_keeps_its_open_categories()
+    {
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, "ui-state.json");
+        File.WriteAllText(path, """{ "OpenCategories": ["A"] }""");
+
+        Assert.Equal(["A"], new UiStateStore(path).LoadOpenCategories());
+        Assert.Empty(new UiStateStore(path).LoadPinned());
+    }
 }

@@ -10,26 +10,35 @@ internal sealed class UiStateStore(string path)
     public static string DefaultPath => Path.Combine(Path.GetDirectoryName(AppliedTweakStore.DefaultPath)!, "ui-state.json");
 
     /// <summary>Names of the open categories; null if nothing was saved yet.</summary>
-    public IReadOnlyList<string>? LoadOpenCategories()
+    public IReadOnlyList<string>? LoadOpenCategories() => Load().OpenCategories;
+
+    public void SaveOpenCategories(IEnumerable<string> names) => Save(Load() with { OpenCategories = names.ToList() });
+
+    /// <summary>Ids of the pinned tweaks, in the order they were pinned.</summary>
+    public IReadOnlyList<string> LoadPinned() => Load().Pinned ?? [];
+
+    public void SavePinned(IEnumerable<string> ids) => Save(Load() with { Pinned = ids.ToList() });
+
+    private UiState Load()
     {
         try
         {
-            return JsonSerializer.Deserialize(File.ReadAllText(path), UiStateJson.Default.UiState)?.OpenCategories;
+            return JsonSerializer.Deserialize(File.ReadAllText(path), UiStateJson.Default.UiState) ?? new UiState(null, null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return null;
+            return new UiState(null, null);
         }
     }
 
     /// <summary>Never throws for a file problem: it only means that the page opens as it did before.</summary>
-    public void SaveOpenCategories(IEnumerable<string> names)
+    private void Save(UiState state)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(new UiState(names.ToList()), UiStateJson.Default.UiState));
+            File.WriteAllText(temp, JsonSerializer.Serialize(state, UiStateJson.Default.UiState));
             File.Move(temp, path, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -38,7 +47,7 @@ internal sealed class UiStateStore(string path)
     }
 }
 
-internal sealed record UiState(IReadOnlyList<string>? OpenCategories);
+internal sealed record UiState(IReadOnlyList<string>? OpenCategories, IReadOnlyList<string>? Pinned);
 
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(UiState))]

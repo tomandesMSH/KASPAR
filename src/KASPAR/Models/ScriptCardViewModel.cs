@@ -9,6 +9,7 @@ namespace KASPAR.Models;
 public sealed class ScriptCardViewModel : INotifyPropertyChanged
 {
     private bool _isSelected;
+    private bool _isPinned;
     private TweakState _state;
 
     public ScriptCardViewModel(ScriptDefinition definition)
@@ -75,6 +76,29 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
         IsTool ? "Open" : QuickActionReverts ? "Turn off now" : Definition.Detect is not null ? "Turn on now" : "Run now";
 
     public string DetailsLabel => $"What {Name} changes";
+
+    /// <summary>Pinned cards are also shown at the top of the page.</summary>
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned == value)
+            {
+                return;
+            }
+            _isPinned = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PinMenuLabel));
+            OnPropertyChanged(nameof(PinLabel));
+            OnPropertyChanged(nameof(PinGlyph));
+        }
+    }
+
+    public string PinMenuLabel => IsPinned ? "Unpin" : "Pin to the top";
+    /// <summary>The same with the name, for screen readers.</summary>
+    public string PinLabel => IsPinned ? $"Unpin {Name}" : $"Pin {Name} to the top";
+    public string PinGlyph => IsPinned ? "\uE77A" : "\uE718";
 
     /// <summary>True if every word occurs in the card's text, its category or the names of its registry values.</summary>
     public bool Matches(IEnumerable<string> words, string categoryName)
