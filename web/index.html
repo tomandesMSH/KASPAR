@@ -735,7 +735,7 @@ const CATALOG = [
   ]},
   { app: "Apps & Updates", name: "Apps and updates", open: true, items: [
     { id: "uninstallapps", app: "Uninstall Apps", appDesc: "Removes apps that came with Windows or from the Store", interactive: true,
-      name: "Uninstall apps", desc: "Lists the apps that came with Windows or from the Microsoft Store and removes the ones you tick, several at once.", tag: "Moderate", docs: null, note: "Uses the same Windows function as Settings, for your account only. Settings and data of the app are deleted too. Apps that Windows or other programs need, such as the Store, are not listed." },
+      name: "Uninstall apps", desc: "Lists the apps that came with Windows or from the Microsoft Store and removes the ones you tick, several at once.", tag: "Moderate", docs: null, note: "Uses the same Windows function as Settings, for your account only or, if you tick it, for all accounts, so that new ones do not get the app either. Settings and data of the app are deleted too. Apps that Windows or other programs need, such as the Store, are not listed." },
     { id: "suggestedapps", app: "No Suggested App Installs", appDesc: "Stops Windows from installing promoted apps by itself",
       name: "No suggested app installs", desc: "Stops Windows from adding promoted apps to Start by itself. Apps that are already there stay.", tag: "Safe", docs: null, writes: [
       r(HKCU, CDM, "SilentInstalledAppsEnabled", DW, "0", "1") ] },
