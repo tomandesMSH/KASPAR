@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>49 tweaks, nothing hidden</h2>
+        <h2>50 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -713,6 +713,8 @@ const CATALOG = [
     { id: "recall", app: "Disable Recall Snapshots", appDesc: "Stops Recall from saving pictures of your screen",
       name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", DW, "1", "deleted") ] },
+    { id: "apppermissions", app: "App Permissions", appDesc: "Who may use your camera, microphone and location", interactive: true,
+      name: "App permissions", desc: "Shows which apps may use your camera, microphone and location and when they last did, and turns each one on or off.", tag: "Safe", docs: null, note: "Writes Allow or Deny to CapabilityAccessManager\\ConsentStore for your account, like the privacy pages of Windows Settings. Windows has a single switch for all desktop programs together, so those are only listed." },
     { id: "localaccount", app: "Local Account Setup", appDesc: "Helps you create a local account", interactive: true,
       name: "Local account setup", desc: "Creates a local Windows account, no Microsoft account needed. Opens a dialog where you choose the name and password.", tag: "Moderate", docs: "localaccount", note: "Creates the account through netapi32, the same API behind net user. The password does not expire, like that of an account made in Settings." },
   ]},
