@@ -714,7 +714,7 @@ const CATALOG = [
       name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", DW, "1", "deleted") ] },
     { id: "localaccount", app: "Local Account Setup", appDesc: "Helps you create a local account", interactive: true,
-      name: "Local account setup", desc: "Creates a local Windows account, no Microsoft account needed. Opens a dialog where you choose the name and password.", tag: "Moderate", docs: "localaccount", note: "Creates the account through netapi32, the same API behind net user." },
+      name: "Local account setup", desc: "Creates a local Windows account, no Microsoft account needed. Opens a dialog where you choose the name and password.", tag: "Moderate", docs: "localaccount", note: "Creates the account through netapi32, the same API behind net user. The password does not expire, like that of an account made in Settings." },
   ]},
   { app: "Apps & Updates", name: "Apps and updates", open: true, items: [
     { id: "uninstallapps", app: "Uninstall Apps", appDesc: "Removes apps that came with Windows or from the Store", interactive: true,
@@ -798,13 +798,13 @@ const CATALOG = [
   ]},
   { app: "System & Performance", name: "System and performance", open: false, items: [
     { id: "powerplan", app: "Power Plan Manager", appDesc: "Switch to high-performance or battery saver anytime", interactive: true,
-      name: "Power plan manager", desc: "Create, switch and delete power plans, like high performance or battery saver, from one dialog.", tag: "Safe", docs: "powerplan", note: "Calls powrprof.dll directly to duplicate, rename, activate or delete a scheme." },
+      name: "Power plan manager", desc: "Create, switch and delete power plans, like high performance or battery saver, or bring back one that Windows is missing.", tag: "Safe", docs: "powerplan", note: "Calls powrprof.dll directly to duplicate, rename, activate, delete or restore a scheme." },
     { id: "startupapps", app: "Startup Apps", appDesc: "Choose which programs start with Windows", interactive: true,
       name: "Startup apps", desc: "Lists the programs that start with Windows and turns each one on or off. Nothing is uninstalled.", tag: "Safe", docs: null, note: "Uses the same switch as Task Manager, under Explorer\\StartupApproved. The startup entry itself stays, so you can turn it on again at any time." },
     { id: "freeupspace", app: "Free Up Space", appDesc: "Shows and deletes temporary files, old updates and more", interactive: true,
       name: "Free up space", desc: "Shows how much space temporary files, old update downloads, crash reports and the Recycle Bin take, and deletes what you tick.", tag: "Moderate", docs: null, note: "Deletes temporary files older than a day and update downloads older than a week. Files in use are skipped and links are not followed. Deleted files cannot be restored." },
     { id: "devsetupregion", app: "Device Setup Region", appDesc: "Bypass region-locked Windows features", interactive: true,
-      name: "Device setup region", desc: "Changes your region to reach features Windows only ships in some countries. Opens a dialog where you pick the country.", tag: "Moderate", docs: "devicesetupregion", writes: [
+      name: "Device setup region", desc: "Changes your region to reach features Windows only ships in some countries. Opens a dialog where you pick the country, and can go back to your own later.", tag: "Moderate", docs: "devicesetupregion", writes: [
       r(HKCU, "Control Panel\\International\\Geo", "Name, Nation", SZ, "your country", "-"),
       r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Control Panel\\DeviceRegion", "DeviceRegion", DW, "deleted", "-") ] },
     { id: "localsearch", app: "Local Search Only", appDesc: "Restrict Windows Search to local files only",
@@ -819,7 +819,7 @@ const CATALOG = [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}", SZ, "\"\"", "deleted"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{241F3F77-3B9E-4C64-8E2E-1A7C62C2F1AE}", SZ, "\"\"", "deleted") ] },
     { id: "micvolume", app: "Max Microphone Volume", appDesc: "Sets your microphone volume to 100% and unmutes it",
-      name: "Max microphone volume", desc: "Sets your default microphone to 100% and unmutes it.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, or sets it to 0% if KASPAR does not know it." },
+      name: "Max microphone volume", desc: "Sets your default microphone, and the one for calls, to 100% and unmutes them.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, or sets it to 0% if KASPAR does not know it." },
     { id: "gamerecording", app: "Disable Game Recording", appDesc: "Stops Game Bar from recording in the background",
       name: "Disable game recording", desc: "Stops Xbox Game Bar from capturing games, also in the background.", tag: "Safe", docs: null, writes: [
       r(HKCU, "System\\GameConfigStore", "GameDVR_Enabled", DW, "0", "1"),
