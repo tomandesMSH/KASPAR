@@ -59,6 +59,12 @@ function Click-Button([string] $name, [string] $type = 'Button') {
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
+# A program for the Startup Apps tool to find. The machine is thrown away afterwards.
+$startupName = 'KASPAR UI check'
+$currentVersion = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
+if (-not (Test-Path "$currentVersion\Run")) { New-Item "$currentVersion\Run" -Force | Out-Null }
+Set-ItemProperty "$currentVersion\Run" $startupName '"C:\Windows\System32\notepad.exe"'
+
 $process = Start-Process $App -PassThru
 $window = Wait-For 'main window' {
     $process.Refresh()
@@ -132,6 +138,35 @@ Click-Button 'Apply (*'
 Click-Button 'Done - Close'
 Wait-For "summary counts the $chosen tweaks left in the preset" { (Get-OnCount) -eq $onBefore + $chosen } | Out-Null
 Save-Screenshot '8-end'
+
+Click-Button 'Go to System & Performance'
+Wait-For 'the card of a tool after a click in the sidebar' { Find-Named 'Open Startup Apps' } | Out-Null
+Start-Sleep -Seconds 1 # until it has stopped scrolling
+Save-Screenshot '9-sidebar'
+Click-Button 'Open Startup Apps'
+$toggle = $null
+$switch = Wait-For 'switch of the startup program' {
+    Find-Named "$startupName*" |
+        Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+}
+$switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Save-Screenshot '10-startup-apps'
+Click-Button 'Save'
+Wait-For 'result in the status line' { Find-Named "Startup Apps: turned off $startupName" } | Out-Null
+$state = (Get-ItemProperty "$currentVersion\Explorer\StartupApproved\Run").$startupName
+if ($state[0] -ne 3) { throw "The startup program is not turned off: $state" }
+
+# From a search without a match, so the click also has to end the search.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('no such tweak')
+Wait-For 'the search before the click in the sidebar' { Find-Named 'No tweaks match*' } | Out-Null
+Click-Button 'Go to Privacy & Ads'
+Start-Sleep -Seconds 1
+Click-Button 'What Disable Recall Snapshots changes'
+Click-Button 'Run'
+Click-Button 'Done - Close'
+Wait-For 'the restart bar' { Find-Named 'Restart the PC to finish' } | Out-Null
+Save-Screenshot '11-restart-bar'
 
 if ($process.HasExited) { throw "KASPAR.exe exited with code $($process.ExitCode)" }
 Stop-Process -Id $process.Id
