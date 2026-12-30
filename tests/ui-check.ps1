@@ -282,6 +282,44 @@ if ($appInstalled -and (Get-ItemProperty $appStartup).State -ne 1) { throw 'The 
 $state = (Get-ItemProperty "$currentVersion\Explorer\StartupApproved\Run").$startupName
 if ($state[0] -ne 3) { throw "The startup program is not turned off: $state" }
 
+# The camera, for desktop programs and for the test app. A server may have it off for the whole PC, and then the switches are off too.
+$consent = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam'
+function Set-Consent([string] $key, [string] $value) {
+    if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null }
+    Set-ItemProperty $key 'Value' $value
+}
+if ((Get-ItemProperty "HKLM:\$consent" -ErrorAction Ignore).Value -eq 'Deny') { Set-Consent "HKLM:\$consent" 'Allow' }
+foreach ($key in "HKCU:\$consent", "HKCU:\$consent\NonPackaged") { Set-Consent $key 'Allow' }
+$cameraKeys = [ordered] @{ 'desktop programs' = "HKCU:\$consent\NonPackaged" }
+if ($appInstalled) {
+    Set-Consent "HKCU:\$consent\$family" 'Allow'
+    $cameraKeys[$appName] = "HKCU:\$consent\$family"
+}
+$program = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$consent\NonPackaged\C:#Windows#System32#notepad.exe")
+foreach ($name in 'LastUsedTimeStart', 'LastUsedTimeStop') {
+    $program.SetValue($name, (Get-Date).ToFileTime(), [Microsoft.Win32.RegistryValueKind]::QWord)
+}
+$program.Close()
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('app permissions')
+Click-Button 'Open App Permissions'
+Wait-For 'the program that used the camera' { Find-Named 'Used by: *notepad (*' -AlsoOffscreen } | Out-Null
+foreach ($name in $cameraKeys.Keys) {
+    $switch = Wait-For "camera switch of $name" {
+        Find-Named "Camera: $name*" -AlsoOffscreen |
+            Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+    }
+    $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+}
+Start-Sleep -Seconds 1
+Save-Screenshot '28-app-permissions'
+Click-Button 'Save'
+$expected = ($cameraKeys.Keys | ForEach-Object { "Camera for $_" }) -join ', '
+Wait-For 'the permissions in the status line' { Find-Named "App Permissions: turned off $expected" } | Out-Null
+foreach ($key in $cameraKeys.Values) {
+    if ((Get-ItemProperty $key).Value -ne 'Deny') { throw "The camera is not turned off in $key" }
+}
+if ((Get-ItemProperty "HKCU:\$consent").Value -ne 'Allow') { throw 'The camera is turned off for all apps.' }
+
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('right-click menu items')
 foreach ($expected in 'hidden', 'shown') {
     Click-Button 'Open Right-Click Menu Items'
