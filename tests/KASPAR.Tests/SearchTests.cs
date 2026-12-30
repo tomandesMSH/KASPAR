@@ -11,7 +11,7 @@ public class SearchTests
         .ToList();
 
     [Theory]
-    [InlineData("copilot", "askcopilotdisable")]
+    [InlineData("ask copilot", "askcopilotdisable")]
     [InlineData("  MENU   start ", "startads")] // any order, any case
     [InlineData("end task", "endtask")]
     [InlineData("AllowTelemetry", "disableadid")] // name of a registry value

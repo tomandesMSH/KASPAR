@@ -89,6 +89,54 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "clicktodo",
+                    Name = "Disable Click to Do",
+                    Description = "Removes the AI actions for what is on your screen",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.ClickToDo.Apply,
+                    Revert = TweakLibrary.ClickToDo.Revert,
+                    Detect = TweakLibrary.ClickToDo.GetState,
+                    RegistryValues = TweakLibrary.ClickToDo,
+                    MinBuild = WindowsBuild.Windows11Version24H2,
+                    NeedsRestart = true,
+                },
+                new()
+                {
+                    Id = "notepadai",
+                    Name = "Remove AI from Notepad",
+                    Description = "Hides Copilot and its writing tools in Notepad",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.NotepadAi.Apply,
+                    Revert = TweakLibrary.NotepadAi.Revert,
+                    Detect = TweakLibrary.NotepadAi.GetState,
+                    RegistryValues = TweakLibrary.NotepadAi,
+                    MinBuild = WindowsBuild.Windows11Version22H2,
+                },
+                new()
+                {
+                    Id = "paintai",
+                    Name = "Remove AI from Paint",
+                    Description = "No Cocreator, Image Creator or generative fill",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.PaintAi.Apply,
+                    Revert = TweakLibrary.PaintAi.Revert,
+                    Detect = TweakLibrary.PaintAi.GetState,
+                    RegistryValues = TweakLibrary.PaintAi,
+                    MinBuild = WindowsBuild.Windows11Version22H2,
+                },
+                new()
+                {
+                    Id = "browserai",
+                    Name = "No AI Model in Browsers",
+                    Description = "Edge and Chrome no longer download a large AI model",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.BrowserAiModel.Apply,
+                    Revert = TweakLibrary.BrowserAiModel.Revert,
+                    Detect = TweakLibrary.BrowserAiModel.GetState,
+                    RegistryValues = TweakLibrary.BrowserAiModel,
+                },
+                new()
+                {
                     Id = "apppermissions",
                     Name = "App Permissions",
                     Description = "Who may use your camera, microphone and location",

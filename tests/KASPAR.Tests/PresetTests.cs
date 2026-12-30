@@ -1,5 +1,6 @@
 using KASPAR.Models;
 using KASPAR.Services;
+using Microsoft.Win32;
 using Xunit;
 
 namespace KASPAR.Tests;
@@ -26,6 +27,36 @@ public sealed class PresetTests : IDisposable
             Assert.Equal(preset.Tweaks.Order(), plan.ToTurnOn.Select(t => t.Script.Id).Order());
             Assert.All(plan.ToTurnOn, t => Assert.NotNull(t.Script.Revert));
         });
+    }
+
+    /// <summary>Notepad, Paint and the browsers read these policies, and a typo would do nothing without an error.</summary>
+    [Fact]
+    public void Less_AI_writes_the_documented_policies_and_removes_them_again()
+    {
+        const string windowsAi = @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
+        const string paint = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint";
+        (string Path, string Name)[] policies =
+        [
+            (windowsAi, "DisableAIDataAnalysis"),
+            (windowsAi, "DisableClickToDo"),
+            (@"SOFTWARE\Policies\WindowsNotepad", "DisableAIFeatures"),
+            (paint, "DisableCocreator"),
+            (paint, "DisableGenerativeFill"),
+            (paint, "DisableImageCreator"),
+            (@"SOFTWARE\Policies\Microsoft\Edge", "GenAILocalFoundationalModelSettings"),
+            (@"SOFTWARE\Policies\Google\Chrome", "GenAILocalFoundationalModelSettings"),
+        ];
+        var registry = new FakeRegistry();
+        var originals = new OriginalValueStore(Path.Combine(_dir, "original.json"));
+        var tweaks = ScriptCatalog.Categories.SelectMany(c => c.Scripts)
+            .Where(s => TweakPreset.All.Single(p => p.Name == "Less AI").Tweaks.Contains(s.Id)).Select(s => s.RegistryValues!).ToList();
+
+        tweaks.ForEach(t => t.Apply(registry, originals));
+        Assert.Equal(policies.Order(), registry.Values
+            .Where(v => v.Key.Item1 == RegistryHive.LocalMachine && v.Value is 1).Select(v => (v.Key.Item2, v.Key.Item3)).Order());
+
+        tweaks.ForEach(t => t.Revert(registry, originals));
+        Assert.Empty(registry.Values);
     }
 
     /// <summary>The name is shown to the user, and a build without one would read "Windows build 12345".</summary>

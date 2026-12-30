@@ -18,6 +18,7 @@ internal static class TweakLibrary
     private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private const string MouseKey = @"Control Panel\Mouse";
     private const string DesktopKey = @"Control Panel\Desktop";
+    private const string PaintPolicies = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint";
     private const string ClassicMenuClsid = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 
     public static readonly RegistryTweak AdvertisementId = new(
@@ -82,6 +83,23 @@ internal static class TweakLibrary
 
     public static readonly RegistryTweak RecallSnapshots = new(
         RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1, null));
+
+    public static readonly RegistryTweak ClickToDo = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableClickToDo", 1, null));
+
+    public static readonly RegistryTweak NotepadAi = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\WindowsNotepad", "DisableAIFeatures", 1, null));
+
+    /// <summary>Everything Paint has a policy for. Generative erase and removing the background have none.</summary>
+    public static readonly RegistryTweak PaintAi = new(
+        RegValue.Dword(HKLM, PaintPolicies, "DisableCocreator", 1, null),
+        RegValue.Dword(HKLM, PaintPolicies, "DisableGenerativeFill", 1, null),
+        RegValue.Dword(HKLM, PaintPolicies, "DisableImageCreator", 1, null));
+
+    /// <summary>1 is "do not download model"; the browser then also deletes the one it has. Both say that they are managed.</summary>
+    public static readonly RegistryTweak BrowserAiModel = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Edge", "GenAILocalFoundationalModelSettings", 1, null),
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Google\Chrome", "GenAILocalFoundationalModelSettings", 1, null));
 
     public static readonly RegistryTweak DarkMode = new(
         RegValue.Dword(HKCU, Personalize, "AppsUseLightTheme", 0, 1),
