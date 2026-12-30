@@ -356,7 +356,8 @@ if ($appInstalled) {
 }
 
 # Pausing and resuming updates, then staying on this version of Windows and not.
-$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('windows updates')
+# The search finds only this card, or the page could scroll away from it.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('pauses updates')
 $updateSettings = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
 $updatePolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 function Select-Update([string] $name) {
@@ -395,6 +396,7 @@ foreach ($expected in 'Windows stays on *', 'Windows may move to a newer version
     if ($isLocked -ne ($expected -like '*stays*')) { throw "The policy for the version does not fit: $expected" }
 }
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+Start-Sleep -Seconds 1 # until all cards are back, or the page scrolls to where the next category was before
 
 # The servers of the build machine are automatic, so choosing Automatic at the end puts them back.
 function Select-Dns([string] $name) {
@@ -455,6 +457,36 @@ Click-Button 'Done - Close' -seconds 120
 Wait-For 'the repair in the status line' { Find-Named 'Fix Problems: repaired Printer does not print' } | Out-Null
 if (Test-Path $printJob) { throw 'The print job is still there.' }
 if ((Get-Service Spooler).Status -ne 'Running') { throw 'The print service does not run.' }
+
+# A backup without the drivers, because SystemTests.cs already saves those. Nothing in it can be put back.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('reinstall')
+Click-Button 'Open Back Up for Reinstall'
+$box = Wait-For 'the box for the drivers' {
+    Find-Named 'Drivers' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+}
+$box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Save-Screenshot '26-backup'
+Click-Button 'Back up (2)'
+Click-Button 'Done - Close' -seconds 120
+Wait-For 'the backup in the status line' { Find-Named 'Back Up for Reinstall: * program(s) listed; *saved in *' } | Out-Null
+$backup = Get-ChildItem ([Environment]::GetFolderPath('MyDocuments')) -Directory -Filter 'KASPAR backup *' | Select-Object -First 1
+if (-not $backup) { throw 'There is no folder with the backup.' }
+if ((Get-Content (Join-Path $backup.FullName 'Programs.txt')).Count -lt 10) { throw 'The list of programs is too short.' }
+Click-Button 'Open Back Up for Reinstall'
+Click-Button 'Restore...'
+Wait-For 'a restore window without anything to restore' { Find-Named 'No drivers or Wi-Fi networks from a backup in *' } | Out-Null
+(Wait-For 'cancel button of the restore' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+# With something in it, the newest backup is offered. It is not restored: this machine has no Wi-Fi.
+New-Item -ItemType Directory (Join-Path $backup.FullName 'Wi-Fi') | Out-Null
+Set-Content (Join-Path $backup.FullName 'Wi-Fi\test.xml') '<WLANProfile/>'
+Click-Button 'Open Back Up for Reinstall'
+Click-Button 'Restore...'
+Wait-For 'the backup to restore' { Find-Named "Backup: $($backup.FullName)" } | Out-Null
+Wait-For 'the button to restore' { Find-Named 'Restore (1)' } | Out-Null
+Save-Screenshot '27-restore'
+(Wait-For 'cancel button of the restore' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
 # The account window stays open and says what is wrong. Nothing is created here, SystemTests.cs does that.
 # Searched for, because its card is below the visible part of the category.
