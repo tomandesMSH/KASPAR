@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace KASPAR.Dialogs;
 
-/// <summary>Replaces PowerPlan.exe's console menu with create/delete dialogs.</summary>
+/// <summary>Replaces PowerPlan.exe's console menu with switch/create/delete dialogs.</summary>
 internal static class PowerPlanDialog
 {
     public static async Task<ScriptResult?> ShowAsync(XamlRoot xamlRoot)
@@ -16,22 +16,28 @@ internal static class PowerPlanDialog
             return null;
         }
 
-        return action == Action.Create
-            ? await ShowCreateDialogAsync(xamlRoot)
-            : await ShowDeleteDialogAsync(xamlRoot);
+        return action switch
+        {
+            Action.Switch => await ShowSwitchDialogAsync(xamlRoot),
+            Action.Create => await ShowCreateDialogAsync(xamlRoot),
+            Action.Delete => await ShowDeleteDialogAsync(xamlRoot),
+            _ => await ShowRestoreDialogAsync(xamlRoot),
+        };
     }
 
     private enum Action
     {
+        Switch,
         Create,
         Delete,
+        Restore,
     }
 
     private static async Task<Action?> ShowActionPickerAsync(XamlRoot xamlRoot)
     {
         var options = new RadioButtons
         {
-            ItemsSource = new[] { "Create a new power plan", "Delete a power plan" },
+            ItemsSource = new[] { "Switch to another power plan", "Create a new power plan", "Delete a power plan", "Bring back a plan of Windows" },
             SelectedIndex = 0,
         };
 
@@ -50,7 +56,7 @@ internal static class PowerPlanDialog
             return null;
         }
 
-        return options.SelectedIndex == 0 ? Action.Create : Action.Delete;
+        return (Action)options.SelectedIndex;
     }
 
     private static async Task<ScriptResult?> ShowCreateDialogAsync(XamlRoot xamlRoot)
@@ -107,31 +113,121 @@ internal static class PowerPlanDialog
         }
     }
 
-    private static async Task<ScriptResult?> ShowDeleteDialogAsync(XamlRoot xamlRoot)
+    private static async Task<ScriptResult?> ShowSwitchDialogAsync(XamlRoot xamlRoot)
     {
-        IReadOnlyList<PowerPlanInfo> plans;
         try
         {
-            plans = PowerPlanManager.List();
+            if (await PickInactivePlanAsync(xamlRoot, "Switch Power Plan", "Plan to use", "Switch", ContentDialogButton.Primary) is not { } plan)
+            {
+                return null;
+            }
+            PowerPlanManager.Activate(plan.Guid);
+            return new ScriptResult(true, $"\"{plan.Name}\" is now the active plan.");
         }
         catch (Exception ex)
         {
             return new ScriptResult(false, ex.Message);
         }
+    }
 
-        var options = plans.Select(p => new PlanOption(p)).ToList();
+    private static async Task<ScriptResult?> ShowDeleteDialogAsync(XamlRoot xamlRoot)
+    {
+        try
+        {
+            if (await PickInactivePlanAsync(xamlRoot, "Delete a Power Plan", "Plan to delete", "Delete", ContentDialogButton.Close) is not { } plan)
+            {
+                return null;
+            }
+            PowerPlanManager.Delete(plan.Guid);
+            return new ScriptResult(true, $"\"{plan.Name}\" was deleted."
+                + (PowerPlanManager.IsBuiltIn(plan.Guid) ? " The Power Plan Manager can bring it back." : ""));
+        }
+        catch (Exception ex)
+        {
+            return new ScriptResult(false, ex.Message);
+        }
+    }
+
+    private static async Task<ScriptResult?> ShowRestoreDialogAsync(XamlRoot xamlRoot)
+    {
+        try
+        {
+            var missing = PowerPlanManager.Missing(PowerPlanManager.List());
+            if (missing.Count == 0)
+            {
+                return new ScriptResult(true, "All plans of Windows are there already.");
+            }
+
+            var planBox = new ComboBox
+            {
+                Header = "Plan to bring back",
+                ItemsSource = missing.Select(PowerPlanManager.NameOf).ToList(),
+                SelectedIndex = 0,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            var dialog = new ContentDialog
+            {
+                XamlRoot = xamlRoot,
+                Title = "Bring Back a Plan of Windows",
+                Content = new StackPanel
+                {
+                    Width = 360,
+                    Spacing = 12,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = "It comes back with its original settings, and the active plan stays the same. Some laptops only support Balanced.",
+                            TextWrapping = TextWrapping.Wrap,
+                            Opacity = 0.7,
+                        },
+                        planBox,
+                    },
+                },
+                PrimaryButtonText = "Bring back",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return null;
+            }
+
+            var plan = missing[planBox.SelectedIndex];
+            PowerPlanManager.Restore(plan);
+            return new ScriptResult(true, $"\"{PowerPlanManager.NameOf(plan)}\" is back.");
+        }
+        catch (Exception ex)
+        {
+            return new ScriptResult(false, ex.Message);
+        }
+    }
+
+    /// <summary>Lets the user pick one of the plans that are not active: the active one can be neither switched to nor deleted.
+    /// Returns null if the user cancelled.</summary>
+    private static async Task<PowerPlanInfo?> PickInactivePlanAsync(
+        XamlRoot xamlRoot, string title, string header, string buttonText, ContentDialogButton defaultButton)
+    {
+        var plans = PowerPlanManager.List();
+        var inactive = plans.Where(p => !p.IsActive).ToList();
+        if (inactive.Count == 0)
+        {
+            throw new InvalidOperationException("The active power plan is the only one on this PC. Create another one first.");
+        }
+
         var planBox = new ComboBox
         {
-            Header = "Plan to delete",
-            ItemsSource = options,
+            Header = header,
+            ItemsSource = inactive.Select(p => p.Name).ToList(),
             SelectedIndex = 0,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        var active = plans.Where(p => p.IsActive).Select(p => p.Name).FirstOrDefault() ?? "unknown";
 
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
-            Title = "Delete a Power Plan",
+            Title = title,
             Content = new StackPanel
             {
                 Width = 360,
@@ -140,38 +236,18 @@ internal static class PowerPlanDialog
                 {
                     new TextBlock
                     {
-                        Text = "The active plan (marked below) cannot be deleted until you switch to another one.",
+                        Text = $"Active plan: {active}",
                         TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap,
                         Opacity = 0.7,
                     },
                     planBox,
                 },
             },
-            PrimaryButtonText = "Delete",
+            PrimaryButtonText = buttonText,
             CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
+            DefaultButton = defaultButton,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-        {
-            return null;
-        }
-
-        var selected = options[planBox.SelectedIndex];
-
-        try
-        {
-            PowerPlanManager.Delete(selected.Plan.Guid);
-            return new ScriptResult(true, $"\"{selected.Plan.Name}\" was deleted.");
-        }
-        catch (Exception ex)
-        {
-            return new ScriptResult(false, ex.Message);
-        }
-    }
-
-    private sealed record PlanOption(PowerPlanInfo Plan)
-    {
-        public override string ToString() => Plan.IsActive ? $"{Plan.Name} (active)" : Plan.Name;
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? inactive[planBox.SelectedIndex] : null;
     }
 }

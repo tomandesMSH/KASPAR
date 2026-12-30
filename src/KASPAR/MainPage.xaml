@@ -17,29 +17,55 @@
         <converters:SelectedBrushConverter x:Key="CardBackgroundBrushConverter" SelectedColor="#182A2E" UnselectedColor="#141416" />
 
         <DataTemplate x:Key="ScriptCardTemplate" x:DataType="models:ScriptCardViewModel">
-            <Border Height="100"
+            <Border Height="120"
                     Background="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource CardBackgroundBrushConverter}}"
                     BorderBrush="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource CardBorderBrushConverter}}"
                     BorderThickness="1" CornerRadius="10"
-                    Padding="18" Tapped="ScriptCard_Tapped" Tag="{x:Bind}">
+                    Padding="18,14" Tapped="ScriptCard_Tapped" Tag="{x:Bind}">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="{x:Bind QuickActionLabel, Mode=OneWay}" IsEnabled="{x:Bind IsUsable, Mode=OneWay}" Tag="{x:Bind}" Click="QuickAction_Click" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="{x:Bind PinMenuLabel, Mode=OneWay}" Tag="{x:Bind}" Click="Pin_Click" />
+                        <MenuFlyoutItem Text="What this changes" Tag="{x:Bind}" Click="ScriptDetails_Click" />
+                        <MenuFlyoutItem Text="Open documentation" Tag="{x:Bind}" Click="ScriptDocs_Click" />
+                    </MenuFlyout>
+                </Border.ContextFlyout>
                 <Grid ColumnSpacing="14">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <CheckBox Grid.Column="0" IsChecked="{x:Bind IsSelected, Mode=OneWay}" IsHitTestVisible="False" MinWidth="0" VerticalAlignment="Top" />
-                    <StackPanel Grid.Column="1" Spacing="4">
+                    <CheckBox Grid.Column="0" IsChecked="{x:Bind IsSelected, Mode=OneWay}" IsHitTestVisible="False" MinWidth="0" VerticalAlignment="Top"
+                              Tag="{x:Bind}" Click="CardCheckBox_Click" AutomationProperties.Name="{x:Bind Name}" />
+                    <StackPanel Grid.Column="1" Spacing="4" ToolTipService.ToolTip="{x:Bind Description}">
                         <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="15" Foreground="#E8E8F0" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind Description}" FontSize="11" Foreground="#5A5A6A" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Description}" FontSize="11" Foreground="#8A8A9A" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="8">
-                        <Border Background="{x:Bind TagBrush}" Opacity="0.85" CornerRadius="3" Padding="6,2" HorizontalAlignment="Right">
-                            <TextBlock Text="{x:Bind TagLabel}" FontSize="9" Foreground="Black" />
-                        </Border>
-                        <TextBlock Text="{x:Bind StateLabel, Mode=OneWay}" Foreground="{x:Bind StateBrush, Mode=OneWay}"
-                                   ToolTipService.ToolTip="{x:Bind StateHint, Mode=OneWay}"
-                                   FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                            <Button Width="22" Height="20" Padding="0" Background="Transparent" BorderThickness="0"
+                                    Tag="{x:Bind}" Click="ScriptDetails_Click" Tapped="CardButton_Tapped"
+                                    AutomationProperties.Name="{x:Bind DetailsLabel}" ToolTipService.ToolTip="What this changes">
+                                <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="#8A8A9A" />
+                            </Button>
+                            <Border Background="{x:Bind TagBrush}" Opacity="0.85" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind TagLabel}" FontSize="9" Foreground="Black" />
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                            <Button Width="22" Height="20" Padding="0" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                    Tag="{x:Bind}" Click="Pin_Click" Tapped="CardButton_Tapped"
+                                    AutomationProperties.Name="{x:Bind PinLabel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PinMenuLabel, Mode=OneWay}">
+                                <FontIcon Glyph="{x:Bind PinGlyph, Mode=OneWay}" FontSize="12" Foreground="#8A8A9A" />
+                            </Button>
+                            <Button Content="Open" FontSize="12" Padding="12,3" Visibility="{x:Bind IsTool}"
+                                    Tag="{x:Bind}" Click="OpenTool_Click" Tapped="CardButton_Tapped" AutomationProperties.Name="{x:Bind OpenLabel}" />
+                            <TextBlock Text="{x:Bind StateLabel, Mode=OneWay}" Foreground="{x:Bind StateBrush, Mode=OneWay}" Visibility="{x:Bind HasState}"
+                                       ToolTipService.ToolTip="{x:Bind StateHint, Mode=OneWay}"
+                                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -49,16 +75,35 @@
             <Expander Margin="0,20,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
                       Visibility="{x:Bind HasVisibleScripts, Mode=OneWay}">
                 <Expander.Header>
-                    <TextBlock Text="{x:Bind Name}" FontSize="10" Foreground="#5A5A6A" CharacterSpacing="150" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="14">
+                        <TextBlock Text="{x:Bind Name}" FontSize="10" Foreground="#5A5A6A" CharacterSpacing="150" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Bind OnSummary, Mode=OneWay}" FontSize="11" Foreground="#8A8A9A" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Expander.Header>
                 <ItemsRepeater ItemsSource="{x:Bind VisibleScripts, Mode=OneWay}" ItemTemplate="{StaticResource ScriptCardTemplate}" Margin="0,12,0,0">
                     <ItemsRepeater.Layout>
                         <UniformGridLayout Orientation="Horizontal" MaximumRowsOrColumns="2" ItemsStretch="Fill"
-                                           MinItemWidth="200" MinItemHeight="100"
+                                           MinItemWidth="200" MinItemHeight="120"
                                            MinRowSpacing="12" MinColumnSpacing="12" />
                     </ItemsRepeater.Layout>
                 </ItemsRepeater>
             </Expander>
+        </DataTemplate>
+
+        <DataTemplate x:Key="CategoryNavTemplate" x:DataType="models:CategoryViewModel">
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="24,5,10,5"
+                    Background="Transparent" BorderThickness="0"
+                    Tag="{x:Bind}" Click="CategoryNav_Click" AutomationProperties.Name="{x:Bind GoToLabel}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Name}" FontSize="12" Foreground="#8A8A9A" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ShortOnSummary, Mode=OneWay}" FontSize="11" Foreground="#5A5A6A" VerticalAlignment="Center"
+                               ToolTipService.ToolTip="Tweaks that are on" />
+                </Grid>
+            </Button>
         </DataTemplate>
     </Page.Resources>
 
@@ -81,20 +126,27 @@
                 <TextBlock Text="TAKE CONTROL." FontSize="10" Foreground="#5A5A6A" Margin="0,8,0,0" CharacterSpacing="100" />
             </StackPanel>
 
-            <StackPanel Grid.Row="1" Padding="12,16" Spacing="4">
-                <Button Content="Scripts" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="#1F3A40" Foreground="#04A2CC" BorderThickness="0" IsHitTestVisible="False" />
-                <Button Content="About KASPAR" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="AboutNav_Click" />
-                <Button Content="Documentation" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="DocsNav_Click" />
-                <Button Content="GitHub" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="GitHubNav_Click" />
-                <Button Content="Report a bug" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="BugNav_Click" />
-                <Button Content="Suggestions" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="SuggestionsNav_Click" />
-            </StackPanel>
+            <ScrollViewer Grid.Row="1">
+                <StackPanel Padding="12,16" Spacing="4">
+                    <Button Content="Scripts" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="#1F3A40" Foreground="#04A2CC" BorderThickness="0" IsHitTestVisible="False" />
+                    <ItemsControl x:Name="CategoryNav" ItemTemplate="{StaticResource CategoryNavTemplate}" Margin="0,0,0,6" />
+                    <Button Content="This PC" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="ThisPcNav_Click" />
+                    <Button Content="History" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="HistoryNav_Click" />
+                    <Button Content="About KASPAR" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="AboutNav_Click" />
+                    <Button Content="Documentation" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="DocsNav_Click" />
+                    <Button Content="GitHub" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="GitHubNav_Click" />
+                    <Button Content="Report a bug" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="BugNav_Click" />
+                    <Button Content="Suggestions" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="SuggestionsNav_Click" />
+                </StackPanel>
+            </ScrollViewer>
 
             <TextBlock Grid.Row="2" Text="Tomáš Vaněk - Kaspar" FontSize="10" Foreground="#5A5A6A" Padding="16" />
         </Grid>
@@ -105,6 +157,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -112,7 +165,7 @@
             <StackPanel Grid.Row="0">
                 <InfoBar x:Name="AdminWarning" Severity="Warning" IsOpen="False" IsClosable="False"
                          Title="KASPAR is not running as Administrator."
-                         Message="Some scripts may not work correctly. Restart KASPAR as Administrator for full functionality." />
+                         Message="Some scripts may not work correctly. Close KASPAR, start it again and choose Yes in the administrator prompt." />
                 <InfoBar x:Name="RevertedBar" Severity="Warning" IsOpen="False">
                     <InfoBar.Content>
                         <StackPanel Spacing="10" Margin="0,0,0,14">
@@ -127,6 +180,11 @@
                         </StackPanel>
                     </InfoBar.Content>
                 </InfoBar>
+                <InfoBar x:Name="RestartBar" Severity="Informational" IsOpen="False" Title="Restart the PC to finish">
+                    <InfoBar.ActionButton>
+                        <Button Content="Restart..." Click="RestartPc_Click" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
             </StackPanel>
 
             <Grid Grid.Row="1" Margin="32,20,32,0">
@@ -134,7 +192,10 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="Select Tweaks" FontSize="28" FontWeight="Bold" Foreground="#E8E8F0" />
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Select Tweaks" FontSize="28" FontWeight="Bold" Foreground="#E8E8F0" />
+                    <TextBlock x:Name="OnSummaryText" FontSize="12" Foreground="#8A8A9A" />
+                </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
                     <Button x:Name="RestoreButton" Content="Restore Point" Click="RestorePoint_Click" />
                     <Button x:Name="RevertButton" Content="Revert (0)" IsEnabled="False" Click="Revert_Click" />
@@ -142,10 +203,23 @@
                 </StackPanel>
             </Grid>
 
-            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="32,16,32,0" Spacing="12">
+            <AutoSuggestBox x:Name="SearchBox" Grid.Row="2" Margin="32,14,32,0" QueryIcon="Find"
+                            PlaceholderText="Search tweaks (Ctrl+F)" AutomationProperties.Name="Search tweaks"
+                            TextChanged="Search_TextChanged">
+                <AutoSuggestBox.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchAccelerator_Invoked" />
+                </AutoSuggestBox.KeyboardAccelerators>
+            </AutoSuggestBox>
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="32,12,32,0" Spacing="12">
                 <Button Content="Select All" Click="SelectAll_Click" />
                 <Button Content="Clear" Click="SelectNone_Click" />
                 <ToggleButton x:Name="OnlyOnToggle" Content="Only enabled" Click="OnlyOn_Click" />
+                <DropDownButton Content="Presets" ToolTipService.ToolTip="Ready-made sets of tweaks, with a preview">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="PresetsMenu" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
                 <DropDownButton Content="Profile">
                     <DropDownButton.Flyout>
                         <MenuFlyout>
@@ -157,15 +231,31 @@
                 <TextBlock x:Name="SelectionCountText" Text="0 selected" Foreground="#5A5A6A" VerticalAlignment="Center" Margin="8,0,0,0" />
             </StackPanel>
 
-            <ScrollViewer Grid.Row="3" Margin="32,8,32,0">
+            <ScrollViewer Grid.Row="4" Margin="32,8,32,0">
                 <StackPanel>
-                    <TextBlock x:Name="NoneOnText" Text="No enabled tweaks." Foreground="#8A8A9A" Margin="0,20,0,0" Visibility="Collapsed" />
+                    <TextBlock x:Name="NoneVisibleText" Foreground="#8A8A9A" Margin="0,20,0,0" Visibility="Collapsed" />
+                    <StackPanel x:Name="PinnedPanel" Margin="17,20,17,0" Spacing="12" Visibility="Collapsed">
+                        <TextBlock Text="Pinned" FontSize="10" Foreground="#5A5A6A" CharacterSpacing="150" />
+                        <ItemsRepeater x:Name="PinnedList" ItemTemplate="{StaticResource ScriptCardTemplate}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout Orientation="Horizontal" MaximumRowsOrColumns="2" ItemsStretch="Fill"
+                                                   MinItemWidth="200" MinItemHeight="120"
+                                                   MinRowSpacing="12" MinColumnSpacing="12" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
+                    </StackPanel>
                     <ItemsControl x:Name="CategoriesList" ItemTemplate="{StaticResource CategoryTemplate}" />
                 </StackPanel>
             </ScrollViewer>
 
-            <Grid Grid.Row="4" Background="#141416" Height="28" Padding="20,0">
-                <TextBlock x:Name="StatusMessageText" Text="KASPAR ready." Foreground="#5A5A6A" FontSize="10" VerticalAlignment="Center" />
+            <Grid Grid.Row="5" Background="#141416" Height="28" Padding="20,0" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusMessageText" Text="KASPAR ready." Foreground="#5A5A6A" FontSize="10" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+                <Button x:Name="UndoButton" Grid.Column="1" Visibility="Collapsed" Click="Undo_Click" FontSize="11" Padding="10,1" VerticalAlignment="Center" />
             </Grid>
         </Grid>
     </Grid>

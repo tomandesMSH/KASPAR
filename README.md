@@ -28,6 +28,16 @@ cd KASPAR/src/KASPAR
 dotnet run
 ```
 
+### Command line
+
+To set up several PCs the same way, export a profile on one of them and apply it from a terminal that runs as administrator:
+
+```
+start /wait KASPAR.exe --apply kaspar-profile.json
+```
+
+`--revert` turns the same tweaks off again, `--export` saves a profile, `--list` shows all tweaks with their state and `--help` lists the presets, which work in place of a file. The exit code is 0 when everything worked, 1 when a tweak failed or was left as it is, and 2 when nothing was started.
+
 ## Documentation
 
 Full docs: https://tomandes.eu/KASPARDocs/

@@ -29,6 +29,42 @@ internal static class PowerPlanManager
         [BasePowerPlan.UltimatePerformance] = new Guid("e9a42b02-d5df-448d-aa00-03f14749eb61"),
     };
 
+    /// <summary>The names Windows gives its own plans in English; a missing plan has no name to read.</summary>
+    public static string NameOf(BasePowerPlan plan) => plan switch
+    {
+        BasePowerPlan.PowerSaver => "Power saver",
+        BasePowerPlan.Balanced => "Balanced",
+        BasePowerPlan.HighPerformance => "High performance",
+        _ => "Ultimate Performance",
+    };
+
+    public static bool IsBuiltIn(Guid scheme) => BaseSchemes.ContainsValue(scheme);
+
+    /// <summary>The plans of Windows itself that are not in the list, because they were deleted or never shown on this PC.</summary>
+    public static IReadOnlyList<BasePowerPlan> Missing(IEnumerable<PowerPlanInfo> plans)
+    {
+        var present = plans.Select(p => p.Guid).ToHashSet();
+        return BaseSchemes.Where(b => !present.Contains(b.Value)).Select(b => b.Key).ToList();
+    }
+
+    /// <summary>Brings a plan of Windows back with its original settings. The active plan stays the same.</summary>
+    public static void Restore(BasePowerPlan plan)
+    {
+        using var schemePtr = new NativeGuid(BaseSchemes[plan]);
+        var status = PowerRestoreIndividualDefaultPowerScheme(schemePtr.Pointer);
+        if (status != 0)
+        {
+            throw new InvalidOperationException(status == 5
+                ? "Access denied - run KASPAR as administrator."
+                : $"Windows could not bring the plan back (error {status}).");
+        }
+        // Windows can report success for a plan this PC does not support.
+        if (Missing(List()).Contains(plan))
+        {
+            throw new InvalidOperationException($"Windows does not offer {NameOf(plan)} on this PC.");
+        }
+    }
+
     public static IReadOnlyList<PowerPlanInfo> List()
     {
         var active = GetActiveScheme();
@@ -94,22 +130,46 @@ internal static class PowerPlanManager
             Marshal.FreeHGlobal(newPtr);
         }
 
-        using var newPlanPtr = new NativeGuid(newGuid);
+        try
+        {
+            RenameAndActivate(newGuid, name);
+        }
+        catch (InvalidOperationException)
+        {
+            // Otherwise every try would leave another copy of the base plan behind.
+            using var unfinished = new NativeGuid(newGuid);
+            PowerDeleteScheme(IntPtr.Zero, unfinished.Pointer);
+            throw;
+        }
+        return newGuid;
+    }
+
+    private static void RenameAndActivate(Guid scheme, string name)
+    {
+        using var newPlanPtr = new NativeGuid(scheme);
 
         var nameBytes = Encoding.Unicode.GetBytes(name + "\0");
         var renameStatus = PowerWriteFriendlyName(IntPtr.Zero, newPlanPtr.Pointer, IntPtr.Zero, IntPtr.Zero, nameBytes, (uint)nameBytes.Length);
         if (renameStatus != 0)
         {
-            throw new InvalidOperationException($"The power plan was created, but could not be renamed (error {renameStatus}).");
+            throw new InvalidOperationException($"Could not name the new power plan (error {renameStatus}).");
         }
 
         var activateStatus = PowerSetActiveScheme(IntPtr.Zero, newPlanPtr.Pointer);
         if (activateStatus != 0)
         {
-            throw new InvalidOperationException($"The power plan was created, but could not be activated (error {activateStatus}).");
+            throw new InvalidOperationException($"Could not switch to the new power plan (error {activateStatus}).");
         }
+    }
 
-        return newGuid;
+    public static void Activate(Guid scheme)
+    {
+        using var schemePtr = new NativeGuid(scheme);
+        var status = PowerSetActiveScheme(IntPtr.Zero, schemePtr.Pointer);
+        if (status != 0)
+        {
+            throw new InvalidOperationException($"Could not switch the power plan (error {status}).");
+        }
     }
 
     /// <summary>Deletes a power plan. Windows refuses to delete the currently active plan.</summary>
@@ -176,6 +236,9 @@ internal static class PowerPlanManager
 
     [DllImport("powrprof.dll")]
     private static extern uint PowerWriteFriendlyName(IntPtr RootPowerKey, IntPtr SchemeGuid, IntPtr SubGroupOfPowerSettingsGuid, IntPtr PowerSettingGuid, byte[] Buffer, uint BufferSize);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerRestoreIndividualDefaultPowerScheme(IntPtr SchemeGuid);
 
     [DllImport("powrprof.dll")]
     private static extern uint PowerDeleteScheme(IntPtr RootPowerKey, IntPtr SchemeGuid);

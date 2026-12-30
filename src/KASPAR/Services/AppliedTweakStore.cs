@@ -13,7 +13,11 @@ internal sealed class AppliedTweakStore
 {
     /// <summary>Not under LocalAppData\KASPAR: that is Velopack's install folder and is wiped on uninstall.</summary>
     public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KASPAR", "applied-tweaks.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KASPAR", FileName(SignedInUser.Other?.Sid));
+
+    /// <summary>One list per user, or tweaks of one would be reported as reverted to the next.</summary>
+    internal static string FileName(string? otherUser) =>
+        otherUser is null ? "applied-tweaks.json" : $"applied-tweaks-{otherUser}.json";
 
     private readonly string _path;
     private readonly Dictionary<string, string> _buildById;

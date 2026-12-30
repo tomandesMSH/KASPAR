@@ -18,6 +18,13 @@ public partial class App : Application
         // Must run before anything else - handles Velopack's own install/update lifecycle hooks.
         VelopackApp.Build().Run();
 
+        // Before any window or administrator prompt, because a script may be waiting for the exit code.
+        var args = Environment.GetCommandLineArgs()[1..];
+        if (CommandLine.IsCommand(args))
+        {
+            Environment.Exit(CommandLine.Run(args));
+        }
+
         InitializeComponent();
     }
 
@@ -33,6 +40,13 @@ public partial class App : Application
             }
             // UAC was declined or the relaunch failed - continue non-elevated.
             // MainPage shows the admin-warning banner once it loads.
+        }
+
+        // Only now: the instance that asks for administrator rights is still there while the elevated one starts.
+        if (!SingleInstance.Claim())
+        {
+            Exit();
+            return;
         }
 
         var splash = new SplashWindow();

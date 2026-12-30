@@ -29,14 +29,38 @@ public sealed class CategoryViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Hidden cards are deselected, so Run/Revert never touches something the user cannot see.</summary>
-    public void ApplyFilter(bool onlyOn)
+    public int OnCount => Scripts.Count(s => s.State == TweakState.On);
+    /// <summary>Leaves out tools and one-off actions, which are never on or off, and tweaks for a newer Windows.</summary>
+    public int SwitchableCount => Scripts.Count(s => s.Definition.Detect is not null && s.IsUsable);
+    public string OnSummary => $"{OnCount} of {SwitchableCount} on";
+    /// <summary>The same numbers for the narrow sidebar.</summary>
+    public string ShortOnSummary => $"{OnCount}/{SwitchableCount}";
+    public string GoToLabel => $"Go to {Name}";
+
+    public void RefreshStates(IRegistryReader reader)
     {
-        var visible = Scripts.Where(s => !onlyOn || s.State == TweakState.On).ToList();
-        foreach (var hidden in Scripts.Except(visible))
+        foreach (var card in Scripts)
+        {
+            card.RefreshState(reader);
+        }
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OnSummary)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShortOnSummary)));
+    }
+
+    /// <summary>
+    /// Cards hidden by <paramref name="onlyOn"/> are deselected, so Run/Revert never touches them unnoticed. The search
+    /// keeps the selection, so tweaks can be picked one search after another; the page shows how many are out of sight.
+    /// </summary>
+    public void ApplyFilter(bool onlyOn, string search = "")
+    {
+        var allowed = Scripts.Where(s => !onlyOn || s.State == TweakState.On).ToList();
+        foreach (var hidden in Scripts.Except(allowed))
         {
             hidden.IsSelected = false;
         }
+
+        var words = search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var visible = allowed.Where(s => s.Matches(words, Name)).ToList();
 
         if (visible.SequenceEqual(VisibleScripts))
         {

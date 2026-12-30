@@ -183,10 +183,10 @@
   /* Run dialog inside the window */
   .w-overlay {
     position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55);
-    display: grid; place-items: center; opacity: 0; pointer-events: none;
-    transition: opacity 200ms var(--ease);
+    display: grid; place-items: center; opacity: 0; visibility: hidden;
+    transition: opacity 200ms var(--ease), visibility 0s 200ms;
   }
-  .w-overlay.open { opacity: 1; pointer-events: auto; }
+  .w-overlay.open { opacity: 1; visibility: visible; transition: opacity 200ms var(--ease); }
   .w-dialog {
     width: 468px; max-width: calc(100% - 32px);
     background: #202022; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
@@ -204,7 +204,7 @@
   .w-progress i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width 300ms var(--ease); }
   .w-dialog-foot { padding: 20px 24px; background: #1a1a1c; border-top: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: flex-end; min-height: 72px; }
   .w-dialog-foot .w-btn { min-width: 120px; justify-content: center; visibility: hidden; }
-  .w-dialog-foot .w-btn.show { visibility: visible; }
+  .w-dialog-foot .w-btn.show { visibility: inherit; }
 
   /* Sections */
   section.block { padding: 128px 0 0; }
@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>15 tweaks, nothing hidden</h2>
+        <h2>48 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -630,7 +630,7 @@
             <div class="ui-col"><span class="w-btn">Restore point</span><span class="ui-log">Restore point created successfully.</span></div>
           </div>
           <h3>Make a restore point</h3>
-          <p>One button in the top bar creates a System Restore point before you change anything.</p>
+          <p>One button in the top bar creates a System Restore point before you change anything. If restore points are off in Windows, KASPAR offers to turn them on.</p>
         </div>
         <div class="step">
           <div class="step-ui" aria-hidden="true">
@@ -641,7 +641,7 @@
         </div>
       </div>
       <div class="facts">
-        <div class="fact"><h4>Reversible</h4><p>Registry tweaks put back the Windows default value, or delete the value if Windows had none.</p></div>
+        <div class="fact"><h4>Reversible</h4><p>Registry tweaks put back the value you had before. If KASPAR does not know it, they use the Windows default.</p></div>
         <div class="fact"><h4>Updates itself</h4><p>The only thing KASPAR connects to is GitHub, to check for a new release.</p></div>
         <div class="fact"><h4>Open source</h4><p>Written in C# with WinUI 3 and released under the MIT license. Read every line on GitHub.</p></div>
       </div>
@@ -690,20 +690,53 @@ const r = (hive, path, name, type, set, rev) => ({ hive, path, name, type, set, 
 const CATALOG = [
   { app: "Privacy & Ads", name: "Privacy and ads", open: true, items: [
     { id: "disableadid", app: "Disable Advertisement ID", appDesc: "Stops Windows from using your ad targeting ID",
-      name: "Disable Advertisement ID", desc: "Stops Windows from using your ad targeting ID, tailored experiences and suggested content, and sets telemetry to its lowest level.", tag: "Safe", docs: null, writes: [
+      name: "Disable Advertisement ID", desc: "Stops Windows from using your ad targeting ID, tailored experiences and suggested content, and sets telemetry to its lowest level.", tag: "Safe", docs: "disableadvertisementid", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", DW, "0", "1"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", DW, "0", "1"),
       r(HKCU, CDM, "SubscribedContent-338393Enabled", DW, "0", "1"),
       r(HKCU, CDM, "SubscribedContent-353694Enabled", DW, "0", "1"),
-      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\DataCollection", "AllowTelemetry", DW, "0", "3") ] },
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\DataCollection", "AllowTelemetry", DW, "0", "deleted") ] },
     { id: "startads", app: "Remove Start Menu Ads", appDesc: "Remove sponsored app suggestions in Start menu",
       name: "Remove Start menu ads", desc: "Removes sponsored app suggestions from the Start menu.", tag: "Safe", docs: "startads", writes: [
       r(HKCU, CDM, "SystemPaneSuggestionsEnabled", DW, "0", "1") ] },
     { id: "disabledynsrch", app: "Disable Dynamic Search", appDesc: "Disables News/Articles in Start and Search",
       name: "Disable dynamic search", desc: "Takes news and articles out of Start and Search.", tag: "Safe", docs: "disabledynamicsearch", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", DW, "0", "1") ] },
+    { id: "lockscreenads", app: "Remove Lock Screen Ads", appDesc: "Hides tips and suggestions on the lock screen",
+      name: "Remove lock screen ads", desc: "Hides tips, tricks and suggestions on the lock screen. Your picture stays.", tag: "Safe", docs: null, writes: [
+      r(HKCU, CDM, "RotatingLockScreenOverlayEnabled", DW, "0", "1"),
+      r(HKCU, CDM, "SubscribedContent-338387Enabled", DW, "0", "1") ] },
+    { id: "setupreminders", app: "Disable Setup Reminders", appDesc: "Stops Windows tips and requests to finish setting up",
+      name: "Disable setup reminders", desc: "Stops the tips and the “finish setting up your PC” screens that come back after updates.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", DW, "0", "deleted"),
+      r(HKCU, CDM, "SubscribedContent-338389Enabled", DW, "0", "1") ] },
+    { id: "recall", app: "Disable Recall Snapshots", appDesc: "Stops Recall from saving pictures of your screen",
+      name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", DW, "1", "deleted") ] },
     { id: "localaccount", app: "Local Account Setup", appDesc: "Helps you create a local account", interactive: true,
-      name: "Local account setup", desc: "Creates a local Windows account, no Microsoft account needed. Opens a dialog where you choose the name and password.", tag: "Moderate", docs: "localaccount", note: "Creates the account through netapi32, the same API behind net user." },
+      name: "Local account setup", desc: "Creates a local Windows account, no Microsoft account needed. Opens a dialog where you choose the name and password.", tag: "Moderate", docs: "localaccount", note: "Creates the account through netapi32, the same API behind net user. The password does not expire, like that of an account made in Settings." },
+  ]},
+  { app: "Apps & Updates", name: "Apps and updates", open: true, items: [
+    { id: "uninstallapps", app: "Uninstall Apps", appDesc: "Removes apps that came with Windows or from the Store", interactive: true,
+      name: "Uninstall apps", desc: "Lists the apps that came with Windows or from the Microsoft Store and removes the ones you tick, several at once.", tag: "Moderate", docs: null, note: "Uses the same Windows function as Settings, for your account only. Settings and data of the app are deleted too. Apps that Windows or other programs need, such as the Store, are not listed." },
+    { id: "suggestedapps", app: "No Suggested App Installs", appDesc: "Stops Windows from installing promoted apps by itself",
+      name: "No suggested app installs", desc: "Stops Windows from adding promoted apps to Start by itself. Apps that are already there stay.", tag: "Safe", docs: null, writes: [
+      r(HKCU, CDM, "SilentInstalledAppsEnabled", DW, "0", "1") ] },
+    { id: "edgebackground", app: "Stop Edge in Background", appDesc: "Edge no longer starts early or stays running when closed",
+      name: "Stop Edge in the background", desc: "Edge no longer loads at sign-in or keeps running after you close it. Edge will say that it is managed. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Edge", "StartupBoostEnabled", DW, "0", "deleted"),
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Edge", "BackgroundModeEnabled", DW, "0", "deleted") ] },
+    { id: "windowsupdates", app: "Windows Updates", appDesc: "Pauses updates or keeps your version of Windows", interactive: true,
+      name: "Windows updates", desc: "Pauses updates for one week up to three months, resumes them, or keeps Windows on its current yearly version.", tag: "Moderate", docs: null, note: "While updates are paused you get no security fixes either. The pause uses the same values as Settings, where the longest one is five weeks, so Windows may shorten a longer pause. Staying on a version is a policy made for Windows Pro; Windows Home may ignore it." },
+    { id: "driverupdates", app: "No Driver Updates", appDesc: "Windows Update no longer replaces your drivers",
+      name: "No driver updates", desc: "Windows Update leaves out drivers, so it does not replace the ones you installed. A policy made for Windows Pro; Windows Home may ignore it.", tag: "Moderate", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", DW, "1", "deleted") ] },
+    { id: "updatesharing", app: "Don't Share Updates", appDesc: "Stops sending downloaded updates to other PCs",
+      name: "Don't share updates", desc: "Windows gets updates from Microsoft only, and no longer sends them on to other PCs over your connection.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "DODownloadMode", DW, "0", "deleted") ] },
+    { id: "restartnotice", app: "Restart Notifications", appDesc: "Windows tells you when an update needs a restart",
+      name: "Restart notifications", desc: "Windows shows a notification when an update needs a restart, so it does not come as a surprise.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "RestartNotificationsAllowed2", DW, "1", "deleted") ] },
   ]},
   { app: "UI & Shell Tweaks", name: "UI and shell", open: true, items: [
     { id: "classicroclick", app: "Classic Right-Click Menu", appDesc: "Restores the full context menu (Win10)",
@@ -717,22 +750,73 @@ const CATALOG = [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "TaskbarEndTask", DW, "1", "deleted") ] },
     { id: "dropfileremove", app: "Remove Drop File prompt", appDesc: "Disable drag-and-drop window",
       name: "Remove drop file prompt", desc: "Turns off the drag-and-drop share window that appears at the top of the screen.", tag: "Safe", docs: "dropfileremove", writes: [
-      r(HKLM, "SYSTEM\\ControlSet001\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledState", DW, "1", "deleted"),
-      r(HKLM, "SYSTEM\\ControlSet001\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledStateOptions", DW, "0", "deleted") ] },
+      r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledState", DW, "1", "deleted"),
+      r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledStateOptions", DW, "0", "deleted") ] },
     { id: "stickykeys", app: "Disable Sticky Keys Shortcut", appDesc: "Stops the Shift x5 popup from enabling Sticky Keys",
       name: "Disable Sticky Keys shortcut", desc: "Stops Shift pressed five times from popping up Sticky Keys. Sticky Keys itself stays available in Settings.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Control Panel\\Accessibility\\StickyKeys", "Flags", SZ, "\"506\"", "\"510\"") ] },
+    { id: "darkmode", app: "Dark Mode", appDesc: "Makes Windows and apps dark",
+      name: "Dark mode", desc: "Switches the taskbar, Start and apps to the dark theme.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", DW, "0", "1"),
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme", DW, "0", "1") ] },
+    { id: "transparency", app: "Disable Transparency", appDesc: "Makes the taskbar and windows solid",
+      name: "Disable transparency", desc: "Turns off the see-through effect of the taskbar, Start and windows.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency", DW, "0", "1") ] },
+    { id: "alttab", app: "No Browser Tabs in Alt+Tab", appDesc: "Alt+Tab shows only windows, not Edge tabs",
+      name: "No browser tabs in Alt+Tab", desc: "Alt+Tab switches between windows only, without your recent Edge tabs.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "MultiTaskingAltTabFilter", DW, "3", "deleted") ] },
+    { id: "fastermenus", app: "Faster Menus", appDesc: "Submenus open almost without a delay",
+      name: "Faster menus", desc: "Submenus open after 0.1 seconds instead of 0.4.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Control Panel\\Desktop", "MenuShowDelay", SZ, "\"100\"", "\"400\"") ] },
+    { id: "clipboardhistory", app: "Clipboard History", appDesc: "Win+V shows the last things you copied",
+      name: "Clipboard history", desc: "Keeps the last things you copied, so Win+V can paste any of them. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Clipboard", "EnableClipboardHistory", DW, "1", "deleted") ] },
+  ]},
+  { app: "File Explorer & Taskbar", name: "File Explorer and taskbar", open: false, items: [
+    { id: "fileext", app: "Show File Extensions", appDesc: "Shows .txt, .exe and the like in file names",
+      name: "Show file extensions", desc: "Shows endings such as .txt and .exe, so a program cannot pose as a document.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideFileExt", DW, "0", "1") ] },
+    { id: "hiddenfiles", app: "Show Hidden Files", appDesc: "Shows hidden files and folders in File Explorer",
+      name: "Show hidden files", desc: "Shows hidden files and folders in File Explorer. Protected system files stay hidden.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Hidden", DW, "1", "2") ] },
+    { id: "thispc", app: "Open Explorer to This PC", appDesc: "File Explorer starts with your drives, not Home",
+      name: "Open File Explorer to This PC", desc: "New File Explorer windows start with your drives instead of Home.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", DW, "1", "deleted") ] },
+    { id: "taskbarleft", app: "Left-Aligned Taskbar", appDesc: "Moves the Start button to the left (Win11)",
+      name: "Left-aligned taskbar", desc: "Moves the Start button and the taskbar icons to the left on Windows 11.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "TaskbarAl", DW, "0", "deleted") ] },
+    { id: "clockseconds", app: "Seconds in the Clock", appDesc: "Shows seconds in the taskbar clock",
+      name: "Seconds in the clock", desc: "Shows seconds in the taskbar clock.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowSecondsInSystemClock", DW, "1", "deleted") ] },
+    { id: "widgets", app: "Remove Widgets", appDesc: "Removes the Widgets board and its taskbar button",
+      name: "Remove Widgets", desc: "Uses the Windows policy that turns off the Widgets board and its taskbar button. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", DW, "0", "deleted") ] },
+    { id: "taskbarsearch", app: "Hide Taskbar Search", appDesc: "Removes the search box; press Win+S to search",
+      name: "Hide taskbar search", desc: "Removes the search box or icon from the taskbar. Win+S and typing in Start still search.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "SearchboxTaskbarMode", DW, "0", "deleted") ] },
+    { id: "taskview", app: "Hide Task View Button", appDesc: "Removes the button; Win+Tab still works",
+      name: "Hide Task View button", desc: "Removes the Task View button from the taskbar. Win+Tab still opens it.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowTaskViewButton", DW, "0", "1") ] },
+    { id: "compactview", app: "Compact File Lists", appDesc: "Less space between files in File Explorer (Win11)",
+      name: "Compact file lists", desc: "Puts files closer together in File Explorer on Windows 11, so more of them fit.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "UseCompactMode", DW, "1", "0") ] },
+    { id: "contextmenu", app: "Right-Click Menu Items", appDesc: "Hides entries that programs added to the menu", interactive: true,
+      name: "Right-click menu items", desc: "Lists what other programs added to the right-click menu of files, folders and the desktop, and hides or shows each one.", tag: "Safe", docs: null, note: "Nothing is deleted, so you can show an entry again at any time. Uses the Blocked list of Windows for your account, or LegacyDisable on a plain command. Entries of Windows itself and those for single file types are not listed." },
   ]},
   { app: "System & Performance", name: "System and performance", open: false, items: [
     { id: "powerplan", app: "Power Plan Manager", appDesc: "Switch to high-performance or battery saver anytime", interactive: true,
-      name: "Power plan manager", desc: "Create, switch and delete power plans, like high performance or battery saver, from one dialog.", tag: "Safe", docs: "powerplan", note: "Calls powrprof.dll directly to duplicate, rename, activate or delete a scheme." },
+      name: "Power plan manager", desc: "Create, switch and delete power plans, like high performance or battery saver, or bring back one that Windows is missing.", tag: "Safe", docs: "powerplan", note: "Calls powrprof.dll directly to duplicate, rename, activate, delete or restore a scheme." },
+    { id: "startupapps", app: "Startup Apps", appDesc: "Choose which programs start with Windows", interactive: true,
+      name: "Startup apps", desc: "Lists the programs that start with Windows and turns each one on or off. Nothing is uninstalled.", tag: "Safe", docs: null, note: "Uses the same switch as Task Manager, under Explorer\\StartupApproved. The startup entry itself stays, so you can turn it on again at any time." },
+    { id: "freeupspace", app: "Free Up Space", appDesc: "Shows and deletes temporary files, old updates and more", interactive: true,
+      name: "Free up space", desc: "Shows how much space temporary files, old update downloads, crash reports and the Recycle Bin take, and deletes what you tick.", tag: "Moderate", docs: null, note: "Deletes temporary files older than a day and update downloads older than a week. Files in use are skipped and links are not followed. Deleted files cannot be restored." },
     { id: "devsetupregion", app: "Device Setup Region", appDesc: "Bypass region-locked Windows features", interactive: true,
-      name: "Device setup region", desc: "Changes your region to reach features Windows only ships in some countries. Opens a dialog where you pick the country.", tag: "Moderate", docs: "devicesetupregion", writes: [
+      name: "Device setup region", desc: "Changes your region to reach features Windows only ships in some countries. Opens a dialog where you pick the country, and can go back to your own later.", tag: "Moderate", docs: "devicesetupregion", writes: [
       r(HKCU, "Control Panel\\International\\Geo", "Name, Nation", SZ, "your country", "-"),
       r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Control Panel\\DeviceRegion", "DeviceRegion", DW, "deleted", "-") ] },
     { id: "localsearch", app: "Local Search Only", appDesc: "Restrict Windows Search to local files only",
       name: "Local search only", desc: "Keeps Windows Search on your own files, with no Bing suggestions.", tag: "Safe", docs: "localsearch", writes: [
-      r(HKCU, "Software\\Policies\\Microsoft\\Explorer", "DisableSearchBoxSuggestions", DW, "1", "deleted"),
+      r(HKCU, "Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", DW, "1", "deleted"),
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", DW, "1", "deleted") ] },
     { id: "shutdownnoupdate", app: "Shutdown & Don't Update", appDesc: "Control whether Windows forces updates on shutdown", interactive: true,
       name: "Shutdown and don't update", desc: "Puts plain Shut down and Restart back in the power menu, next to or instead of the update versions. Opens a dialog where you pick which.", tag: "Moderate", docs: "shutdownanddontupdate", writes: [
@@ -742,7 +826,28 @@ const CATALOG = [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}", SZ, "\"\"", "deleted"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{241F3F77-3B9E-4C64-8E2E-1A7C62C2F1AE}", SZ, "\"\"", "deleted") ] },
     { id: "micvolume", app: "Max Microphone Volume", appDesc: "Sets your microphone volume to 100% and unmutes it",
-      name: "Max microphone volume", desc: "Sets your default microphone to 100% and unmutes it.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert sets the volume to 0%." },
+      name: "Max microphone volume", desc: "Sets your default microphone, and the one for calls, to 100% and unmutes them.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, or sets it to 0% if KASPAR does not know it." },
+    { id: "gamerecording", app: "Disable Game Recording", appDesc: "Stops Game Bar from recording in the background",
+      name: "Disable game recording", desc: "Stops Xbox Game Bar from capturing games, also in the background.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "System\\GameConfigStore", "GameDVR_Enabled", DW, "0", "1"),
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "AppCaptureEnabled", DW, "0", "1") ] },
+    { id: "mouseaccel", app: "Disable Mouse Acceleration", appDesc: "The pointer moves as far as your hand does",
+      name: "Disable mouse acceleration", desc: "Turns off “Enhance pointer precision”, so the pointer moves as far as your hand does, however fast.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Control Panel\\Mouse", "MouseSpeed", SZ, "\"0\"", "\"1\""),
+      r(HKCU, "Control Panel\\Mouse", "MouseThreshold1", SZ, "\"0\"", "\"6\""),
+      r(HKCU, "Control Panel\\Mouse", "MouseThreshold2", SZ, "\"0\"", "\"10\"") ] },
+    { id: "faststartup", app: "Disable Fast Startup", appDesc: "Shuts the PC down fully, useful for dual boot",
+      name: "Disable Fast Startup", desc: "Shut down really shuts down instead of hibernating part of Windows. Helps with dual boot; starting takes a little longer.", tag: "Moderate", docs: null, writes: [
+      r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "HiberbootEnabled", DW, "0", "1") ] },
+    { id: "longpaths", app: "Enable Long Paths", appDesc: "Allows file paths longer than 260 characters",
+      name: "Enable long paths", desc: "Lets programs that support it use file paths longer than 260 characters. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "LongPathsEnabled", DW, "1", "0") ] },
+  ]},
+  { app: "Network & Repair", name: "Network and repair", open: false, items: [
+    { id: "dnsservers", app: "DNS Servers", appDesc: "Faster lookups, or blocks ads and malware everywhere", interactive: true,
+      name: "DNS servers", desc: "Switches your connected networks to Cloudflare, Quad9, AdGuard or Google, for IPv4 and IPv6, and back to automatic. Can compare how fast they answer.", tag: "Moderate", docs: null, note: "Uses the Windows function SetInterfaceDnsSettings. If the provider does not answer on your network, nothing is changed. Servers you had set yourself are remembered and can be put back." },
+    { id: "fixproblems", app: "Fix Problems", appDesc: "Repairs printing, Windows Update, the network and more", interactive: true,
+      name: "Fix problems", desc: "Repairs what you tick: a stuck print queue, failing updates, a frozen taskbar, network trouble, a wrong clock or damaged Windows files.", tag: "Moderate", docs: null, note: "Uses only tools that come with Windows, such as DISM, SFC and netsh. There is no Revert. Deletes waiting print jobs or the list of past updates, but only for the problem you tick." },
   ]},
 ];
 
@@ -805,9 +910,10 @@ function syncDemo() {
 }
 syncDemo();
 
-let busy = false;
+let busy = false, opener = null;
 async function dialog(title, steps, summary) {
   busy = true;
+  opener = document.activeElement;
   $("d-title").textContent = title;
   $("d-log").innerHTML = "";
   $("d-bar").style.width = "0";
@@ -829,7 +935,7 @@ async function dialog(title, steps, summary) {
   $("d-close").classList.add("show");
   $("d-close").focus({ preventScroll: true });
 }
-function closeDialog() { $("d-overlay").classList.remove("open"); busy = false; }
+function closeDialog() { $("d-overlay").classList.remove("open"); busy = false; opener?.focus({ preventScroll: true }); }
 $("d-close").addEventListener("click", closeDialog);
 $("d-overlay").addEventListener("keydown", e => { if (e.key === "Escape" && $("d-close").classList.contains("show")) closeDialog(); });
 
@@ -975,7 +1081,7 @@ function select(i) {
   const { it, cat } = rows[i];
   rows.forEach((x, k) => { x.b.setAttribute("aria-selected", k === i); x.b.tabIndex = k === i ? 0 : -1; });
   const body = it.writes
-    ? it.writes.map(w => `<div class="w-entry"><div class="path"><span class="hive">${w.hive}</span>\\${esc(w.path)}</div><div class="val"><span class="k">${esc(w.name)}</span><span class="t">${w.type}</span><span><span class="set">${esc(w.set)}</span> <span class="rev">· revert ${esc(w.rev)}</span></span></div></div>`).join("")
+    ? it.writes.map(w => `<div class="w-entry"><div class="path"><span class="hive">${w.hive}</span>\\${esc(w.path)}</div><div class="val"><span class="k">${esc(w.name)}</span><span class="t">${w.type}</span><span><span class="set">${esc(w.set)}</span> <span class="rev">· default ${esc(w.rev)}</span></span></div></div>`).join("")
     : "";
   const note = it.note ? `<div class="note">${esc(it.note)}</div>` : "";
   const n = it.writes ? it.writes.length : 0;

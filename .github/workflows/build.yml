@@ -1,0 +1,57 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "tests/**", "scripts/**", ".github/workflows/build.yml"]
+  pull_request:
+    paths: ["src/**", "tests/**", "scripts/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test tests/KASPAR.Tests --logger "console;verbosity=normal"
+        env:
+          # The machine is thrown away afterwards, so the tests may apply the real tweaks to it.
+          KASPAR_SYSTEM_TESTS: 1
+
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish
+        run: dotnet publish src/KASPAR -c Release -r win-x64 -o publish
+      - name: Use the app
+        # Also fails when a missing XAML file or resource index crashes the app at startup.
+        run: tests/ui-check.ps1 -App publish/KASPAR.exe -Screenshots screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KASPAR-win-x64
+          path: publish
+          retention-days: 14

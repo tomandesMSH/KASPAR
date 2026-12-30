@@ -1,0 +1,116 @@
+using System.Globalization;
+using Microsoft.Win32;
+
+namespace KASPAR.Services.Tweaks;
+
+/// <summary>A version of Windows the way its update policies name it, for example "Windows 11" and "24H2".</summary>
+internal sealed record WindowsVersion(string Product, string Release)
+{
+    public override string ToString() => $"{Product} {Release}";
+}
+
+/// <summary>Pauses Windows Update, and keeps Windows from moving to its next yearly version.</summary>
+internal static class WindowsUpdates
+{
+    internal const string SettingsPath = @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
+    internal const string PolicyPath = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
+    private const string VersionPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+
+    // The values behind "Pause updates" in Settings. Windows keeps the two kinds of updates apart and wants all of them.
+    private static readonly string[] StartNames = ["PauseFeatureUpdatesStartTime", "PauseQualityUpdatesStartTime", "PauseUpdatesStartTime"];
+    private const string ExpiryName = "PauseUpdatesExpiryTime";
+    private static readonly string[] EndNames = ["PauseFeatureUpdatesEndTime", "PauseQualityUpdatesEndTime", ExpiryName];
+
+    // ─── Pause ──────────────────────────────────────────────────────────────
+
+    /// <summary>When the pause ends, or null if updates are not paused at <paramref name="now"/>.</summary>
+    public static DateTimeOffset? PausedUntil(IRegistryReader registry, DateTimeOffset now) =>
+        DateTimeOffset.TryParse(registry.ReadValue(RegistryHive.LocalMachine, SettingsPath, ExpiryName) as string,
+            CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var until) && until > now
+            ? until
+            : null;
+
+    public static void Pause(IRegistry registry, DateTimeOffset now, DateTimeOffset until) =>
+        Write(registry, [.. StartNames.Select(n => (n, (object?)Format(now))), .. EndNames.Select(n => (n, (object?)Format(until)))]);
+
+    public static void Resume(IRegistry registry) =>
+        Write(registry, [.. StartNames.Concat(EndNames).Select(n => (n, (object?)null))]);
+
+    private static string Format(DateTimeOffset time) =>
+        time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>All or nothing: half of the values would pause only some updates. Null deletes a value.</summary>
+    private static void Write(IRegistry registry, IReadOnlyList<(string Name, object? Value)> values)
+    {
+        var before = values.Select(v => (v.Name, registry.ReadValue(RegistryHive.LocalMachine, SettingsPath, v.Name))).ToList();
+        var written = 0;
+        try
+        {
+            foreach (var (name, value) in values)
+            {
+                Set(registry, name, value);
+                written++;
+            }
+        }
+        catch (Exception)
+        {
+            foreach (var (name, value) in before.Take(written))
+            {
+                try
+                {
+                    Set(registry, name, value);
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+                {
+                    // The reason the change failed matters more.
+                }
+            }
+            throw;
+        }
+    }
+
+    private static void Set(IRegistry registry, string name, object? value)
+    {
+        if (value is null)
+        {
+            registry.DeleteValue(RegistryHive.LocalMachine, SettingsPath, name);
+        }
+        else
+        {
+            registry.WriteValue(RegistryHive.LocalMachine, SettingsPath, name, value);
+        }
+    }
+
+    // ─── Version ────────────────────────────────────────────────────────────
+
+    /// <summary>The version that is installed, or null on a Windows 10 from before 20H2, which does not name it this way.</summary>
+    public static WindowsVersion? Installed(IRegistryReader registry, int build) =>
+        registry.ReadValue(RegistryHive.LocalMachine, VersionPath, "DisplayVersion") is string { Length: > 0 } release
+            ? new WindowsVersion(build >= WindowsBuild.Windows11 ? "Windows 11" : "Windows 10", release)
+            : null;
+
+    /// <summary>The release Windows has to stay on, for example "24H2", or null if it may move on.</summary>
+    public static string? LockedRelease(IRegistryReader registry) =>
+        registry.ReadValue(RegistryHive.LocalMachine, PolicyPath, "TargetReleaseVersion") is 1
+            ? registry.ReadValue(RegistryHive.LocalMachine, PolicyPath, "TargetReleaseVersionInfo") as string
+            : null;
+
+    /// <summary>The policy "Select the target Feature Update version".</summary>
+    private static RegistryTweak VersionLock(WindowsVersion version) => new(
+        RegValue.Dword(RegistryHive.LocalMachine, PolicyPath, "TargetReleaseVersion", 1, null),
+        RegValue.Str(RegistryHive.LocalMachine, PolicyPath, "TargetReleaseVersionInfo", version.Release, null),
+        RegValue.Str(RegistryHive.LocalMachine, PolicyPath, "ProductVersion", version.Product, null));
+
+    public static void Lock(WindowsVersion version, IRegistry registry, OriginalValueStore originals)
+    {
+        // An earlier lock of KASPAR on another version is not the user's own setting, so it must not be saved as that.
+        if (originals.Find($@"{RegistryHive.LocalMachine}\{PolicyPath}\TargetReleaseVersion") is not null)
+        {
+            VersionLock(version).Revert(registry, originals);
+        }
+        VersionLock(version).Apply(registry, originals);
+    }
+
+    public static void Unlock(WindowsVersion version, IRegistry registry, OriginalValueStore originals) =>
+        VersionLock(version).Revert(registry, originals);
+}

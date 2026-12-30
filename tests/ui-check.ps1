@@ -1,0 +1,513 @@
+# Uses the published app the way a user would and takes screenshots. It turns a real tweak on and off again, so only run
+# it on a PC you can throw away. A mistake in the XAML only shows up here, because the unit tests never open a window.
+param([Parameter(Mandatory)] [string] $App, [Parameter(Mandatory)] [string] $Screenshots)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+$automation = [System.Windows.Automation.AutomationElement]
+$descendants = [System.Windows.Automation.TreeScope]::Descendants
+New-Item -ItemType Directory -Force $Screenshots | Out-Null
+
+# Tooltips, menus and dialogs can close while they are being read. That is no error, just a reason to look again.
+function Test-Vanished($problem) {
+    $problem.Exception.GetBaseException() -is [System.Windows.Automation.ElementNotAvailableException]
+}
+
+function Wait-For([string] $what, [scriptblock] $condition, [int] $seconds = 30) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    do {
+        if ($process.HasExited) { throw "KASPAR.exe exited with code $($process.ExitCode) while waiting for: $what" }
+        $found = try { & $condition } catch { if (Test-Vanished $_) { $null } else { throw } }
+        if ($found) { Write-Host "OK: $what"; return $found }
+        Start-Sleep -Milliseconds 500
+    } until ((Get-Date) -gt $deadline)
+    Save-Screenshot 'failed'
+    throw "Not found: $what"
+}
+
+function Save-Screenshot([string] $name) {
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bitmap = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
+    [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+    $bitmap.Save((Join-Path (Resolve-Path $Screenshots) "$name.png"))
+}
+
+# All names on screen that match, as elements. Menus open in a window of their own, so every window of the app counts.
+function Find-Named([string] $pattern) {
+    $ofApp = [System.Windows.Automation.PropertyCondition]::new($automation::ProcessIdProperty, $process.Id)
+    $automation::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $ofApp) |
+        ForEach-Object {
+            try { $_.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition) }
+            catch { if (-not (Test-Vanished $_)) { throw } }
+        } |
+        Where-Object {
+            try { $_.Current.Name -like $pattern -and -not $_.Current.IsOffscreen }
+            catch { if (Test-Vanished $_) { $false } else { throw } }
+        }
+}
+
+# How many tweaks the text under the title counts as on. Windows may have some of them on from the start.
+function Get-OnCount {
+    $summary = Find-Named '* of * tweaks on' | Select-Object -First 1
+    if ($summary) { [int] $summary.Current.Name.Split(' ')[0] } else { -1 }
+}
+
+function Click-Button([string] $name, [string] $type = 'Button', [int] $seconds = 30) {
+    $button = Wait-For "$type '$name'" {
+        Find-Named $name | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.$type" } | Select-Object -First 1
+    } $seconds
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
+# UI Automation for .NET cannot open a right-click menu, so this uses the real mouse.
+Add-Type -Namespace Native -Name Mouse -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, System.IntPtr extra);
+'@
+function RightClick-Text([string] $name) {
+    $text = Wait-For "text '$name'" {
+        Find-Named $name | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' } | Select-Object -First 1
+    }
+    # Right after a search the cards still move, and the click would land next to the text.
+    $area = Wait-For "'$name' to stop moving" {
+        $before = $text.Current.BoundingRectangle
+        Start-Sleep -Milliseconds 400
+        if ($text.Current.BoundingRectangle -eq $before) { $before }
+    }
+    [Native.Mouse]::SetCursorPos($area.X + $area.Width / 2, $area.Y + $area.Height / 2) | Out-Null
+    [Native.Mouse]::mouse_event(0x0008, 0, 0, 0, 0) # right button down
+    [Native.Mouse]::mouse_event(0x0010, 0, 0, 0, 0) # right button up
+}
+
+# Files for the Free Up Space tool: an old one it has to delete and a new one it has to keep.
+$oldFile = Join-Path $env:LOCALAPPDATA 'Temp\kaspar-ui-check-old.tmp'
+$newFile = Join-Path $env:LOCALAPPDATA 'Temp\kaspar-ui-check-new.tmp'
+foreach ($file in $oldFile, $newFile) { [IO.File]::WriteAllBytes($file, [byte[]]::new(3MB)) }
+[IO.File]::SetCreationTime($oldFile, (Get-Date).AddDays(-3))
+[IO.File]::SetLastWriteTime($oldFile, (Get-Date).AddDays(-3))
+
+# A program for the Startup Apps tool to find. The machine is thrown away afterwards.
+$startupName = 'KASPAR UI check'
+$currentVersion = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
+if (-not (Test-Path "$currentVersion\Run")) { New-Item "$currentVersion\Run" -Force | Out-Null }
+Set-ItemProperty "$currentVersion\Run" $startupName '"C:\Windows\System32\notepad.exe"'
+
+# A command for the Right-Click Menu Items tool.
+$menuName = 'KASPAR UI check menu'
+$menuKey = 'HKCU:\Software\Classes\Directory\shell\KasparUiCheck'
+New-Item "$menuKey\command" -Force -Value '"C:\Windows\System32\notepad.exe" "%1"' | Out-Null
+Set-ItemProperty $menuKey 'MUIVerb' 'KASPAR UI &check menu'
+
+# An app for the Uninstall Apps tool. Windows accepts it as a plain folder once unsigned apps are allowed.
+$appName = 'KASPAR UI check app'
+$appFolder = Join-Path $env:LOCALAPPDATA 'kaspar-ui-check-app'
+New-Item -ItemType Directory -Force $appFolder | Out-Null
+Copy-Item 'C:\Windows\System32\where.exe' (Join-Path $appFolder 'app.exe')
+Copy-Item (Join-Path (Split-Path $App) 'Assets/kasparlogo.png') (Join-Path $appFolder 'logo.png')
+Set-Content -Encoding utf8 (Join-Path $appFolder 'AppxManifest.xml') @"
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="KASPAR.UICheck" Publisher="CN=KASPAR" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>$appName</DisplayName>
+    <PublisherDisplayName>KASPAR</PublisherDisplayName>
+    <Logo>logo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Applications>
+    <Application Id="App" Executable="app.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="$appName" Description="$appName" BackgroundColor="transparent"
+                          Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+    </Application>
+  </Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>
+"@
+# In Windows PowerShell, because the Appx commands do not work in every version of PowerShell 7.
+function Invoke-Appx([string] $command) {
+    $modulePath = $env:PSModulePath
+    try {
+        $env:PSModulePath = $null # else it loads the modules of PowerShell 7
+        powershell.exe -NoProfile -NonInteractive -Command $command
+    } finally { $env:PSModulePath = $modulePath }
+}
+$unlock = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
+if (-not (Test-Path $unlock)) { New-Item $unlock -Force | Out-Null }
+Set-ItemProperty $unlock 'AllowDevelopmentWithoutDevLicense' 1 -Type DWord
+Invoke-Appx "Add-AppxPackage -Register '$appFolder\AppxManifest.xml'" | Out-Host
+$appInstalled = [bool] (Invoke-Appx '(Get-AppxPackage KASPAR.UICheck).Name')
+if (-not $appInstalled) { Write-Warning 'The test app could not be installed, so removing an app is not checked.' }
+
+$process = Start-Process $App -PassThru
+$window = Wait-For 'main window' {
+    $process.Refresh()
+    if ($process.MainWindowTitle -eq 'KASPAR') { $automation::FromHandle($process.MainWindowHandle) }
+} 60
+foreach ($asset in 'kasparlogo.png', 'AppIcon.ico') {
+    if (-not (Test-Path (Join-Path (Split-Path $App) "Assets/$asset"))) { throw "$asset is missing in the published app." }
+}
+Wait-For 'summary of enabled tweaks' { Find-Named '* of 36 tweaks on' } | Out-Null
+$onAtStart = Get-OnCount
+Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
+Save-Screenshot '1-start'
+
+# A second KASPAR would overwrite what the first one saved for Revert, so it only shows the first one's window.
+$second = Start-Process $App -PassThru
+if (-not $second.WaitForExit(30000)) { throw 'A second KASPAR keeps running next to the first one.' }
+if ($process.HasExited) { throw 'Starting KASPAR a second time closed the first one.' }
+Write-Host 'OK: only one KASPAR runs'
+
+$searchBox = Wait-For 'search box' {
+    $byId = [System.Windows.Automation.PropertyCondition]::new($automation::AutomationIdProperty, 'SearchBox')
+    $isEdit = [System.Windows.Automation.PropertyCondition]::new(
+        $automation::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+    $box = $window.FindFirst($descendants, $byId)
+    if ($box) { $box.FindFirst([System.Windows.Automation.TreeScope]::Subtree, $isEdit) }
+}
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('end task')
+Wait-For 'the matching tweak' { Find-Named 'Enable End Task' } | Out-Null
+if (Find-Named 'Remove ask Copilot') { throw 'The search shows a tweak that does not match.' }
+Save-Screenshot '2-search'
+
+Click-Button 'What Enable End Task changes'
+Wait-For 'registry path in the details' { Find-Named 'HKEY_CURRENT_USER\*TaskbarDeveloperSettings' } | Out-Null
+Wait-For 'details of a tweak that is off' { Find-Named 'Now: not set*When on: 1*' } | Out-Null
+Save-Screenshot '3-details'
+Click-Button 'Run'
+Click-Button 'Done - Close'
+Wait-For 'summary counts the tweak' { (Get-OnCount) -eq $onAtStart + 1 } | Out-Null
+
+Click-Button 'What Enable End Task changes'
+Click-Button 'Revert'
+Click-Button 'Done - Close'
+
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('no such tweak')
+Wait-For 'message for a search without a match' { Find-Named 'No tweaks match*' } | Out-Null
+
+Click-Button 'History'
+Wait-For 'the run in the history' { Find-Named '*Run: Enable End Task' } | Out-Null
+Wait-For 'the revert in the history' { Find-Named '*Revert: Enable End Task' } | Out-Null
+Save-Screenshot '4-history'
+# By id, because the window's own close button has the same name.
+$close = Wait-For 'close button of the history' {
+    Find-Named 'Close' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
+}
+$close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('taskbar')
+Wait-For 'the File Explorer and taskbar category' { Find-Named 'Show Hidden Files' } | Out-Null
+Save-Screenshot '5-explorer-and-taskbar'
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+
+# As text, because Wait-For would take the number 0 for "not found".
+$onBefore = [int] (Wait-For 'summary before the preset' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
+Click-Button 'Presets'
+Wait-For 'the presets' { Find-Named 'Less ads and tracking' } | Out-Null
+Save-Screenshot '6-presets'
+Click-Button 'Gaming' 'MenuItem'
+$box = Wait-For 'a tweak of the preset' {
+    Find-Named 'Disable Setup Reminders: *On' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+}
+Save-Screenshot '7-preset-preview'
+$box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+$apply = Wait-For 'apply button' { Find-Named 'Apply (*' | Select-Object -First 1 }
+$chosen = [int] ($apply.Current.Name -replace '\D')
+Click-Button 'Apply (*'
+Click-Button 'Done - Close'
+Wait-For "summary counts the $chosen tweaks left in the preset" { (Get-OnCount) -eq $onBefore + $chosen } | Out-Null
+Save-Screenshot '8-end'
+
+Click-Button 'Go to System & Performance'
+Wait-For 'the card of a tool after a click in the sidebar' { Find-Named 'Open Startup Apps' } | Out-Null
+Start-Sleep -Seconds 1 # until it has stopped scrolling
+Save-Screenshot '9-sidebar'
+Click-Button 'Open Startup Apps'
+$toggle = $null
+$switch = Wait-For 'switch of the startup program' {
+    Find-Named "$startupName*" |
+        Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+}
+$switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Save-Screenshot '10-startup-apps'
+Click-Button 'Save'
+Wait-For 'result in the status line' { Find-Named "Startup Apps: turned off $startupName" } | Out-Null
+$state = (Get-ItemProperty "$currentVersion\Explorer\StartupApproved\Run").$startupName
+if ($state[0] -ne 3) { throw "The startup program is not turned off: $state" }
+
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('right-click menu items')
+foreach ($expected in 'hidden', 'shown') {
+    Click-Button 'Open Right-Click Menu Items'
+    $switch = Wait-For 'switch of the menu entry' {
+        Find-Named "$menuName*" |
+            Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+    }
+    $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Seconds 1
+    Save-Screenshot "23-right-click-menu-items-$expected"
+    Click-Button 'Save'
+    Wait-For "'$expected' in the status line" { Find-Named "Right-Click Menu Items: $expected $menuName" } | Out-Null
+    $isHidden = (Get-Item $menuKey).GetValueNames() -contains 'LegacyDisable'
+    if ($isHidden -ne ($expected -eq 'hidden')) { throw "The menu entry is not $expected." }
+}
+
+# From a search without a match, so the click also has to end the search.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('no such tweak')
+Wait-For 'the search before the click in the sidebar' { Find-Named 'No tweaks match*' } | Out-Null
+Click-Button 'Go to Privacy & Ads'
+Start-Sleep -Seconds 1
+Click-Button 'What Disable Recall Snapshots changes'
+Click-Button 'Run'
+Click-Button 'Done - Close'
+Wait-For 'the restart bar' { Find-Named 'Restart the PC to finish' } | Out-Null
+Save-Screenshot '11-restart-bar'
+
+Click-Button 'This PC'
+Wait-For 'the processor in This PC' { Find-Named 'Processor' } | Out-Null
+Save-Screenshot '12-this-pc'
+Click-Button 'Copy'
+Wait-For 'confirmation of the copy' { Find-Named 'Copied' } | Out-Null
+$copied = Get-Clipboard -Raw
+if ($copied -notlike '*Tweaks on: *Disable Recall Snapshots*') { throw "Not the expected text on the clipboard: $copied" }
+$close = Wait-For 'close button of This PC' {
+    Find-Named 'Close' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
+}
+$close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
+Click-Button 'Go to System & Performance'
+Click-Button 'Open Free Up Space'
+Wait-For 'the size of everything that is ticked' { Find-Named 'Delete * ?B' } 120 | Out-Null
+Save-Screenshot '13-free-up-space'
+Click-Button 'Delete * ?B'
+Click-Button 'Done - Close' -seconds 120
+Wait-For 'the freed space in the status line' { Find-Named 'Free Up Space: freed *' } | Out-Null
+if (Test-Path $oldFile) { throw 'The old temporary file is still there.' }
+if (-not (Test-Path $newFile)) { throw 'The new temporary file is gone too.' }
+
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('seconds')
+$onBefore = [int] (Wait-For 'summary before the right-click menu' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
+RightClick-Text 'Seconds in the Clock'
+Wait-For 'the right-click menu' { Find-Named 'Turn on now' } | Out-Null
+Save-Screenshot '14-right-click-menu'
+Click-Button 'Turn on now' 'MenuItem'
+Click-Button 'Done - Close'
+Wait-For 'summary counts the tweak from the menu' { (Get-OnCount) -eq $onBefore + 1 } | Out-Null
+RightClick-Text 'Seconds in the Clock'
+Click-Button 'Turn off now' 'MenuItem'
+Click-Button 'Done - Close'
+Wait-For 'summary without the tweak from the menu' { (Get-OnCount) -eq $onBefore } | Out-Null
+
+# Undo of a run from the status line.
+Click-Button 'Presets'
+Click-Button 'Power user' 'MenuItem'
+Click-Button 'Apply (*'
+Click-Button 'Done - Close'
+Wait-For 'the undo button' { Find-Named 'Undo last run (*' } | Out-Null
+Wait-For 'summary with the preset' { (Get-OnCount) -gt $onBefore } | Out-Null
+Save-Screenshot '15-undo'
+Click-Button 'Undo last run (*'
+Click-Button 'Done - Close'
+Wait-For 'summary after the undo' { (Get-OnCount) -eq $onBefore } | Out-Null
+if (Find-Named 'Undo last run (*') { throw 'The undo button is still there after the undo.' }
+
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+Click-Button 'Go to Apps & Updates'
+Start-Sleep -Seconds 1
+Click-Button 'Pin Uninstall Apps to the top'
+Wait-For 'the pin in the status line' { Find-Named 'Uninstall Apps is pinned*' } | Out-Null
+$uiState = Get-Content -Raw (Join-Path $env:APPDATA 'KASPAR\ui-state.json') | ConvertFrom-Json
+if ($uiState.Pinned -notcontains 'uninstallapps') { throw 'The pin is not saved.' }
+Save-Screenshot '16-apps-and-updates'
+
+Click-Button 'Open Uninstall Apps'
+Wait-For 'the list of apps' { Find-Named '* can be removed.*' } 60 | Out-Null
+Start-Sleep -Seconds 1 # until the icons are there
+Save-Screenshot '17-uninstall-apps'
+if ($appInstalled) {
+    $filter = Wait-For 'filter box' {
+        Find-Named 'Filter apps' |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' } | Select-Object -First 1
+    }
+    $filter.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($appName)
+    $box = Wait-For 'the test app in the list' {
+        Find-Named $appName |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+    }
+    $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Click-Button 'Uninstall (1)...'
+    Wait-For 'the question before removing' { Find-Named 'Uninstall this app?' } | Out-Null
+    Save-Screenshot '18-uninstall-question'
+    Click-Button 'Uninstall now'
+    Click-Button 'Done - Close' -seconds 120
+    Wait-For 'the removed app in the status line' { Find-Named "Uninstall Apps: uninstalled $appName" } | Out-Null
+    if (Invoke-Appx '(Get-AppxPackage KASPAR.UICheck).Name') { throw 'The test app is still installed.' }
+} else {
+    $cancel = Wait-For 'cancel button' {
+        Find-Named 'Cancel' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
+    }
+    $cancel.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
+# Pausing and resuming updates, then staying on this version of Windows and not.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('windows updates')
+$updateSettings = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+$updatePolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+function Select-Update([string] $name) {
+    Click-Button 'Open Windows Updates'
+    $radio = Wait-For "choice '$name'" {
+        Find-Named $name |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.RadioButton' } | Select-Object -First 1
+    }
+    $radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+Select-Update 'Pause for 1 week'
+Start-Sleep -Seconds 1
+Save-Screenshot '24-windows-updates'
+Click-Button 'Apply'
+Wait-For 'the pause in the status line' { Find-Named 'Windows Updates: updates are paused until *' } | Out-Null
+$values = Get-ItemProperty $updateSettings
+$days = ([DateTimeOffset] $values.PauseUpdatesExpiryTime - [DateTimeOffset]::Now).TotalDays
+if ($days -lt 6.9 -or $days -gt 7) { throw "Updates are paused until $($values.PauseUpdatesExpiryTime)." }
+Select-Update 'Resume updates'
+Start-Sleep -Seconds 1
+Save-Screenshot '25-windows-updates-paused'
+Click-Button 'Apply'
+Wait-For 'the end of the pause in the status line' { Find-Named 'Windows Updates: updates are no longer paused' } | Out-Null
+if ((Get-Item $updateSettings).GetValueNames() -like 'Pause*Time') { throw 'Something of the pause is left.' }
+foreach ($expected in 'Windows stays on *', 'Windows may move to a newer version again') {
+    Click-Button 'Open Windows Updates'
+    $box = Wait-For 'the box for the version' {
+        Find-Named 'Stay on Windows 1*' |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+    }
+    $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Seconds 1
+    Click-Button 'Apply'
+    Wait-For "'$expected' in the status line" { Find-Named "Windows Updates: $expected" } | Out-Null
+    $isLocked = (Test-Path $updatePolicy) -and (Get-Item $updatePolicy).GetValue('TargetReleaseVersion') -eq 1
+    if ($isLocked -ne ($expected -like '*stays*')) { throw "The policy for the version does not fit: $expected" }
+}
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+
+# The servers of the build machine are automatic, so choosing Automatic at the end puts them back.
+function Select-Dns([string] $name) {
+    Click-Button 'Open DNS Servers'
+    $radio = Wait-For "choice '$name'" {
+        Find-Named $name |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.RadioButton' } | Select-Object -First 1
+    }
+    $radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+Click-Button 'Go to Network & Repair'
+Start-Sleep -Seconds 1
+# A double click on a tool that loads first. Two dialogs at once would close the app.
+$open = Wait-For 'the button of the DNS tool' { Find-Named 'Open DNS Servers' | Select-Object -First 1 }
+$invoke = $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+$invoke.Invoke()
+$invoke.Invoke()
+$cancel = { Find-Named 'Cancel' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1 }
+(Wait-For 'the DNS tool after a double click' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep -Seconds 2
+# If the second click only came when the dialog was there already, it counts as a new one.
+$again = & $cancel
+if ($again) { $again.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+Select-Dns 'Cloudflare'
+Click-Button 'Compare speed'
+Wait-For 'the end of the speed test' {
+    Find-Named 'Compare speed' | Where-Object { $_.Current.IsEnabled } | Select-Object -First 1
+} | Out-Null
+Save-Screenshot '19-dns-servers'
+Click-Button 'Apply'
+Click-Button 'Done - Close'
+$dnsResult = Wait-For 'the DNS result in the status line' { Find-Named 'DNS Servers*: *' | Select-Object -First 1 }
+if ($dnsResult.Current.Name -like '*does not answer on this network*') {
+    Write-Warning 'The network of this machine blocks other DNS servers, so changing them is not checked.'
+} else {
+    if ($dnsResult.Current.Name -notlike 'DNS Servers: Cloudflare is now used for *') { throw $dnsResult.Current.Name }
+    if ((Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses -notcontains '1.1.1.1') { throw 'Windows does not use the new servers.' }
+    Select-Dns 'Automatic'
+    Click-Button 'Apply'
+    Click-Button 'Done - Close'
+    Wait-For 'automatic servers in the status line' { Find-Named 'DNS Servers: Automatic is now used for *' } | Out-Null
+    if ((Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses -contains '1.1.1.1') { throw 'Windows still uses the new servers.' }
+}
+
+Set-Service Spooler -StartupType Manual # may be disabled on a server
+$printJob = Join-Path $env:SystemRoot 'System32\spool\PRINTERS\99999.SPL'
+Set-Content $printJob 'x'
+Click-Button 'Open Fix Problems'
+$box = Wait-For 'the printer problem' {
+    Find-Named 'Printer does not print' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+}
+$box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Save-Screenshot '20-fix-problems'
+Click-Button 'Repair (1)'
+Click-Button 'Done - Close' -seconds 120
+Wait-For 'the repair in the status line' { Find-Named 'Fix Problems: repaired Printer does not print' } | Out-Null
+if (Test-Path $printJob) { throw 'The print job is still there.' }
+if ((Get-Service Spooler).Status -ne 'Running') { throw 'The print service does not run.' }
+
+# The account window stays open and says what is wrong. Nothing is created here, SystemTests.cs does that.
+# Searched for, because its card is below the visible part of the category.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('local account')
+Click-Button 'Open Local Account Setup'
+function Set-Box([string] $name, [string] $value) {
+    $edit = Wait-For "box '$name'" {
+        Find-Named $name | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' } | Select-Object -First 1
+    }
+    $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($value)
+}
+Set-Box 'Username' 'not@allowed'
+Click-Button 'Create'
+Wait-For 'the problem with the name' { Find-Named 'These characters are not allowed*' } | Out-Null
+Set-Box 'Username' 'kaspar-ui'
+# Typed, because a password box may not take a value from outside.
+$password = Wait-For 'password box' {
+    Find-Named 'Password' | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' } | Select-Object -First 1
+}
+$password.SetFocus()
+[System.Windows.Forms.SendKeys]::SendWait('one')
+Click-Button 'Create'
+Wait-For 'the problem with the passwords' { Find-Named 'The two passwords are not the same.' } | Out-Null
+Save-Screenshot '22-local-account'
+(Wait-For 'cancel button of the account' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
+# The window must not close in the middle of something. Whether the restore point works does not matter here.
+Click-Button 'Restore Point'
+Start-Sleep -Milliseconds 200
+$process.CloseMainWindow() | Out-Null
+Wait-For 'the request to wait' { Find-Named 'Please wait. Stopping now*' } | Out-Null
+Save-Screenshot '21-close-while-busy'
+Click-Button 'Done - Close' -seconds 90
+Start-Sleep -Seconds 1
+$process.CloseMainWindow() | Out-Null
+if (-not $process.WaitForExit(15000)) { throw 'The window does not close when nothing is running.' }
+
+# The command line, with a tweak that Windows does not have on by itself. Here because only one KASPAR may run at a time.
+function Run-Command([string] $arguments, [int] $expected) {
+    $file = Join-Path $env:TEMP 'kaspar-output.txt'
+    $command = Start-Process $App $arguments -PassThru -RedirectStandardOutput $file
+    # Read now, or the exit code is not there after the end.
+    $command.Handle | Out-Null
+    if (-not $command.WaitForExit(60000)) { $command.Kill(); throw "KASPAR.exe $arguments does not end." }
+    $text = Get-Content $file -Raw
+    Write-Host "KASPAR.exe $arguments -> $($command.ExitCode)`n$text"
+    if ($command.ExitCode -ne $expected) { throw "Expected exit code $expected." }
+    $text
+}
+$commandProfile = Join-Path $env:TEMP 'kaspar-command.json'
+'{"format":"kaspar-profile","version":1,"tweaks":["detailedsd"]}' | Set-Content $commandProfile
+Run-Command "--apply `"$commandProfile`"" 0 | Out-Null
+if ((Run-Command '--list' 0) -notmatch '(?m)^On +detailedsd ') { throw 'The command line did not turn the tweak on.' }
+Run-Command "--revert `"$commandProfile`"" 0 | Out-Null
+if ((Run-Command '--list' 0) -notmatch '(?m)^Off +detailedsd ') { throw 'The command line did not turn the tweak off.' }
+Run-Command '--apply no-such-file.json' 2 | Out-Null

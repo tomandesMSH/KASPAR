@@ -2,7 +2,11 @@ namespace KASPAR.Services.Tweaks;
 
 /// <summary>One row of the old WindowsCountryListFixed.xlsx: a country, its ISO-3166-1 alpha-2 code, and the
 /// Windows "Nation" GeoID Control Panel\International\Geo expects.</summary>
-internal readonly record struct CountryRegion(string Name, string Abbreviation, int NationId);
+internal readonly record struct CountryRegion(string Name, string Abbreviation, int NationId)
+{
+    /// <summary>The suggestion list in the region dialog shows this text.</summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>
 /// Data ported from scripts/WindowsCountryListFixed.xlsx (used by the old DeviceSetupRegion.exe).
@@ -10,6 +14,30 @@ internal readonly record struct CountryRegion(string Name, string Abbreviation, 
 /// </summary>
 internal static class CountryRegions
 {
+    /// <summary>Countries whose name contains <paramref name="query"/>, ignoring case and accents. Names that start with it come first.</summary>
+    public static IEnumerable<CountryRegion> Search(string query)
+    {
+        var plainQuery = WithoutAccents(query.Trim());
+        return All
+            .Select(c => (Country: c, Index: WithoutAccents(c.Name).IndexOf(plainQuery, StringComparison.OrdinalIgnoreCase)))
+            .Where(m => m.Index >= 0)
+            .OrderBy(m => m.Index > 0)
+            .Select(m => m.Country);
+    }
+
+    /// <summary>Covers the letters used in <see cref="All"/>. The app runs with InvariantGlobalization, so
+    /// CompareOptions.IgnoreNonSpace is not available.</summary>
+    private static string WithoutAccents(string text) => string.Concat(text.Select(ch => ch switch
+    {
+        'Å' or 'å' or 'ã' => 'a',
+        'ç' => 'c',
+        'é' => 'e',
+        'í' => 'i',
+        'ô' => 'o',
+        'ü' => 'u',
+        _ => ch,
+    }));
+
     public static readonly IReadOnlyList<CountryRegion> All = new CountryRegion[]
     {
         new("Afghanistan", "AF", 3),
