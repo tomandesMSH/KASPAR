@@ -437,10 +437,17 @@ if ($appInstalled) {
     $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Click-Button 'Uninstall (1)...'
     Wait-For 'the question before removing' { Find-Named 'Uninstall this app?' } | Out-Null
+    Wait-For 'the one account in the question' { Find-Named "*only the account $env:USERNAME.*" } | Out-Null
+    $everyone = Wait-For 'the choice for all accounts' {
+        Find-Named 'Remove for all accounts on this PC' |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+    }
+    $everyone.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Wait-For 'the warning for all accounts' { Find-Named 'Everybody who uses this PC loses*' } | Out-Null
     Save-Screenshot '18-uninstall-question'
     Click-Button 'Uninstall now'
     Click-Button 'Done - Close' -seconds 120
-    Wait-For 'the removed app in the status line' { Find-Named "Uninstall Apps: uninstalled $appName" } | Out-Null
+    Wait-For 'the removed app in the status line' { Find-Named "Uninstall Apps: uninstalled for all accounts $appName" } | Out-Null
     if (Invoke-Appx '(Get-AppxPackage KASPAR.UICheck).Name') { throw 'The test app is still installed.' }
 } else {
     $cancel = Wait-For 'cancel button' {
