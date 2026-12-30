@@ -428,3 +428,23 @@ Click-Button 'Done - Close' -seconds 90
 Start-Sleep -Seconds 1
 $process.CloseMainWindow() | Out-Null
 if (-not $process.WaitForExit(15000)) { throw 'The window does not close when nothing is running.' }
+
+# The command line, with a tweak that Windows does not have on by itself. Here because only one KASPAR may run at a time.
+function Run-Command([string] $arguments, [int] $expected) {
+    $file = Join-Path $env:TEMP 'kaspar-output.txt'
+    $command = Start-Process $App $arguments -PassThru -RedirectStandardOutput $file
+    # Read now, or the exit code is not there after the end.
+    $command.Handle | Out-Null
+    if (-not $command.WaitForExit(60000)) { $command.Kill(); throw "KASPAR.exe $arguments does not end." }
+    $text = Get-Content $file -Raw
+    Write-Host "KASPAR.exe $arguments -> $($command.ExitCode)`n$text"
+    if ($command.ExitCode -ne $expected) { throw "Expected exit code $expected." }
+    $text
+}
+$commandProfile = Join-Path $env:TEMP 'kaspar-command.json'
+'{"format":"kaspar-profile","version":1,"tweaks":["detailedsd"]}' | Set-Content $commandProfile
+Run-Command "--apply `"$commandProfile`"" 0 | Out-Null
+if ((Run-Command '--list' 0) -notmatch '(?m)^On +detailedsd ') { throw 'The command line did not turn the tweak on.' }
+Run-Command "--revert `"$commandProfile`"" 0 | Out-Null
+if ((Run-Command '--list' 0) -notmatch '(?m)^Off +detailedsd ') { throw 'The command line did not turn the tweak off.' }
+Run-Command '--apply no-such-file.json' 2 | Out-Null
