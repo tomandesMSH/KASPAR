@@ -33,7 +33,7 @@ function Save-Screenshot([string] $name) {
 }
 
 # All names on screen that match, as elements. Menus open in a window of their own, so every window of the app counts.
-function Find-Named([string] $pattern) {
+function Find-Named([string] $pattern, [switch] $AlsoOffscreen) {
     $ofApp = [System.Windows.Automation.PropertyCondition]::new($automation::ProcessIdProperty, $process.Id)
     $automation::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $ofApp) |
         ForEach-Object {
@@ -41,7 +41,7 @@ function Find-Named([string] $pattern) {
             catch { if (-not (Test-Vanished $_)) { throw } }
         } |
         Where-Object {
-            try { $_.Current.Name -like $pattern -and -not $_.Current.IsOffscreen }
+            try { $_.Current.Name -like $pattern -and ($AlsoOffscreen -or -not $_.Current.IsOffscreen) }
             catch { if (Test-Vanished $_) { $false } else { throw } }
         }
 }
@@ -91,6 +91,11 @@ $startupName = 'KASPAR UI check'
 $currentVersion = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
 if (-not (Test-Path "$currentVersion\Run")) { New-Item "$currentVersion\Run" -Force | Out-Null }
 Set-ItemProperty "$currentVersion\Run" $startupName '"C:\Windows\System32\notepad.exe"'
+
+# The same as a scheduled task. Other tasks of the machine can push rows below the visible part of the list.
+$taskName = 'A KASPAR check task'
+Register-ScheduledTask $taskName -Trigger (New-ScheduledTaskTrigger -AtLogOn) `
+    -Action (New-ScheduledTaskAction 'C:\Windows\System32\notepad.exe') | Out-Null
 
 # A command for the Right-Click Menu Items tool.
 $menuName = 'KASPAR UI check menu'
@@ -249,15 +254,20 @@ Save-Screenshot '9-sidebar'
 Click-Button 'Open Startup Apps'
 $toggle = $null
 $switch = Wait-For 'switch of the startup program' {
-    Find-Named "$startupName*" |
+    Find-Named "$startupName*" -AlsoOffscreen |
         Where-Object { $_.Current.Name -notlike "$appName*" -and $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } |
         Select-Object -First 1
 }
 $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-$turnedOff = $startupName
+$switch = Wait-For 'switch of the scheduled task' {
+    Find-Named "$taskName*" -AlsoOffscreen |
+        Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+}
+$switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+$turnedOff = "$taskName, $startupName"
 if ($appInstalled) {
     $switch = Wait-For 'switch of the packaged app' {
-        Find-Named "$appName*" |
+        Find-Named "$appName*" -AlsoOffscreen |
             Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
     }
     $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
@@ -267,6 +277,7 @@ Start-Sleep -Seconds 1
 Save-Screenshot '10-startup-apps'
 Click-Button 'Save'
 Wait-For 'result in the status line' { Find-Named "Startup Apps: turned off $turnedOff" } | Out-Null
+if ((Get-ScheduledTask $taskName).State -ne 'Disabled') { throw 'The scheduled task is not turned off.' }
 if ($appInstalled -and (Get-ItemProperty $appStartup).State -ne 1) { throw 'The packaged app is not turned off.' }
 $state = (Get-ItemProperty "$currentVersion\Explorer\StartupApproved\Run").$startupName
 if ($state[0] -ne 3) { throw "The startup program is not turned off: $state" }
