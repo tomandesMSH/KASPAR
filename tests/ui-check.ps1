@@ -388,8 +388,8 @@ if (Test-Path $printJob) { throw 'The print job is still there.' }
 if ((Get-Service Spooler).Status -ne 'Running') { throw 'The print service does not run.' }
 
 # The account window stays open and says what is wrong. Nothing is created here, SystemTests.cs does that.
-Click-Button 'Go to Privacy & Ads'
-Start-Sleep -Seconds 1
+# Searched for, because its card is below the visible part of the category.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('local account')
 Click-Button 'Open Local Account Setup'
 function Set-Box([string] $name, [string] $value) {
     $edit = Wait-For "box '$name'" {
