@@ -396,6 +396,7 @@ foreach ($expected in 'Windows stays on *', 'Windows may move to a newer version
     if ($isLocked -ne ($expected -like '*stays*')) { throw "The policy for the version does not fit: $expected" }
 }
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+Start-Sleep -Seconds 1 # until all cards are back, or the page scrolls to where the next category was before
 
 # The servers of the build machine are automatic, so choosing Automatic at the end puts them back.
 function Select-Dns([string] $name) {
