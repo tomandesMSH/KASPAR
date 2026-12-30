@@ -327,5 +327,54 @@ if ($appInstalled) {
     $cancel.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
+# The servers of the build machine are automatic, so choosing Automatic at the end puts them back.
+function Select-Dns([string] $name) {
+    Click-Button 'Open DNS Servers'
+    $radio = Wait-For "choice '$name'" {
+        Find-Named $name |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.RadioButton' } | Select-Object -First 1
+    }
+    $radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+Click-Button 'Go to Network & Repair'
+Start-Sleep -Seconds 1
+Select-Dns 'Cloudflare'
+Click-Button 'Compare speed'
+Wait-For 'the end of the speed test' {
+    Find-Named 'Compare speed' | Where-Object { $_.Current.IsEnabled } | Select-Object -First 1
+} | Out-Null
+Save-Screenshot '19-dns-servers'
+Click-Button 'Apply'
+Click-Button 'Done - Close'
+$dnsResult = Wait-For 'the DNS result in the status line' { Find-Named 'DNS Servers*: *' | Select-Object -First 1 }
+if ($dnsResult.Current.Name -like '*does not answer on this network*') {
+    Write-Warning 'The network of this machine blocks other DNS servers, so changing them is not checked.'
+} else {
+    if ($dnsResult.Current.Name -notlike 'DNS Servers: Cloudflare is now used for *') { throw $dnsResult.Current.Name }
+    if ((Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses -notcontains '1.1.1.1') { throw 'Windows does not use the new servers.' }
+    Select-Dns 'Automatic'
+    Click-Button 'Apply'
+    Click-Button 'Done - Close'
+    Wait-For 'automatic servers in the status line' { Find-Named 'DNS Servers: Automatic is now used for *' } | Out-Null
+    if ((Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses -contains '1.1.1.1') { throw 'Windows still uses the new servers.' }
+}
+
+Set-Service Spooler -StartupType Manual # may be disabled on a server
+$printJob = Join-Path $env:SystemRoot 'System32\spool\PRINTERS\99999.SPL'
+Set-Content $printJob 'x'
+Click-Button 'Open Fix Problems'
+$box = Wait-For 'the printer problem' {
+    Find-Named 'Printer does not print' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+}
+$box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Save-Screenshot '20-fix-problems'
+Click-Button 'Repair (1)'
+Click-Button 'Done - Close' -seconds 120
+Wait-For 'the repair in the status line' { Find-Named 'Fix Problems: repaired Printer does not print' } | Out-Null
+if (Test-Path $printJob) { throw 'The print job is still there.' }
+if ((Get-Service Spooler).Status -ne 'Running') { throw 'The print service does not run.' }
+
 if ($process.HasExited) { throw "KASPAR.exe exited with code $($process.ExitCode)" }
 Stop-Process -Id $process.Id
