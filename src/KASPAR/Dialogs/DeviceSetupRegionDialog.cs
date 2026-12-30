@@ -1,4 +1,5 @@
 using KASPAR.Models;
+using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -41,12 +42,23 @@ internal static class DeviceSetupRegionDialog
             }
         };
 
+        var registry = new SystemRegistryReader();
+        var current = DeviceSetupRegionManager.Current(registry);
+        var earlier = DeviceSetupRegionManager.Earlier(registry, OriginalValueStore.Default);
+        var content = new StackPanel { Width = 360, Spacing = 12 };
+        if (current is { } now)
+        {
+            content.Children.Add(new TextBlock { Text = $"Region now: {now.Name}", TextWrapping = TextWrapping.Wrap, Opacity = 0.7 });
+        }
+        content.Children.Add(searchBox);
+
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
             Title = "Device Setup Region",
-            Content = new StackPanel { Width = 360, Children = { searchBox } },
+            Content = content,
             PrimaryButtonText = "Apply",
+            SecondaryButtonText = earlier is { } before ? $"Back to {before.Name}" : "",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
         };
@@ -60,7 +72,13 @@ internal static class DeviceSetupRegionDialog
             }
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || selected is not CountryRegion country)
+        var choice = await dialog.ShowAsync() switch
+        {
+            ContentDialogResult.Primary => selected,
+            ContentDialogResult.Secondary => earlier,
+            _ => null,
+        };
+        if (choice is not { } country)
         {
             return null;
         }
