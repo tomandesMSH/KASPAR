@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>15 tweaks, nothing hidden</h2>
+        <h2>28 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -702,6 +702,17 @@ const CATALOG = [
     { id: "disabledynsrch", app: "Disable Dynamic Search", appDesc: "Disables News/Articles in Start and Search",
       name: "Disable dynamic search", desc: "Takes news and articles out of Start and Search.", tag: "Safe", docs: "disabledynamicsearch", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", DW, "0", "1") ] },
+    { id: "lockscreenads", app: "Remove Lock Screen Ads", appDesc: "Hides tips and suggestions on the lock screen",
+      name: "Remove lock screen ads", desc: "Hides tips, tricks and suggestions on the lock screen. Your picture stays.", tag: "Safe", docs: null, writes: [
+      r(HKCU, CDM, "RotatingLockScreenOverlayEnabled", DW, "0", "1"),
+      r(HKCU, CDM, "SubscribedContent-338387Enabled", DW, "0", "1") ] },
+    { id: "setupreminders", app: "Disable Setup Reminders", appDesc: "Stops Windows tips and requests to finish setting up",
+      name: "Disable setup reminders", desc: "Stops the tips and the “finish setting up your PC” screens that come back after updates.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", DW, "0", "deleted"),
+      r(HKCU, CDM, "SubscribedContent-338389Enabled", DW, "0", "1") ] },
+    { id: "recall", app: "Disable Recall Snapshots", appDesc: "Stops Recall from saving pictures of your screen",
+      name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", DW, "1", "deleted") ] },
     { id: "localaccount", app: "Local Account Setup", appDesc: "Helps you create a local account", interactive: true,
       name: "Local account setup", desc: "Creates a local Windows account, no Microsoft account needed. Opens a dialog where you choose the name and password.", tag: "Moderate", docs: "localaccount", note: "Creates the account through netapi32, the same API behind net user." },
   ]},
@@ -722,6 +733,30 @@ const CATALOG = [
     { id: "stickykeys", app: "Disable Sticky Keys Shortcut", appDesc: "Stops the Shift x5 popup from enabling Sticky Keys",
       name: "Disable Sticky Keys shortcut", desc: "Stops Shift pressed five times from popping up Sticky Keys. Sticky Keys itself stays available in Settings.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Control Panel\\Accessibility\\StickyKeys", "Flags", SZ, "\"506\"", "\"510\"") ] },
+    { id: "darkmode", app: "Dark Mode", appDesc: "Makes Windows and apps dark",
+      name: "Dark mode", desc: "Switches the taskbar, Start and apps to the dark theme.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", DW, "0", "1"),
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme", DW, "0", "1") ] },
+  ]},
+  { app: "File Explorer & Taskbar", name: "File Explorer and taskbar", open: false, items: [
+    { id: "fileext", app: "Show File Extensions", appDesc: "Shows endings such as .txt and .exe in file names",
+      name: "Show file extensions", desc: "Shows endings such as .txt and .exe, so a program cannot pose as a document.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideFileExt", DW, "0", "1") ] },
+    { id: "hiddenfiles", app: "Show Hidden Files", appDesc: "Shows hidden files and folders in File Explorer",
+      name: "Show hidden files", desc: "Shows hidden files and folders in File Explorer. Protected system files stay hidden.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Hidden", DW, "1", "2") ] },
+    { id: "thispc", app: "Open Explorer to This PC", appDesc: "File Explorer starts with your drives, not Home",
+      name: "Open File Explorer to This PC", desc: "New File Explorer windows start with your drives instead of Home.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", DW, "1", "deleted") ] },
+    { id: "taskbarleft", app: "Left-Aligned Taskbar", appDesc: "Moves the Start button to the left (Win11)",
+      name: "Left-aligned taskbar", desc: "Moves the Start button and the taskbar icons to the left on Windows 11.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "TaskbarAl", DW, "0", "deleted") ] },
+    { id: "clockseconds", app: "Seconds in the Clock", appDesc: "Shows seconds in the taskbar clock",
+      name: "Seconds in the clock", desc: "Shows seconds in the taskbar clock.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowSecondsInSystemClock", DW, "1", "deleted") ] },
+    { id: "widgets", app: "Remove Widgets", appDesc: "Removes the Widgets board and its taskbar button",
+      name: "Remove Widgets", desc: "Uses the Windows policy that turns off the Widgets board and its taskbar button. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", DW, "0", "deleted") ] },
   ]},
   { app: "System & Performance", name: "System and performance", open: false, items: [
     { id: "powerplan", app: "Power Plan Manager", appDesc: "Switch to high-performance or battery saver anytime", interactive: true,
@@ -743,6 +778,16 @@ const CATALOG = [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{241F3F77-3B9E-4C64-8E2E-1A7C62C2F1AE}", SZ, "\"\"", "deleted") ] },
     { id: "micvolume", app: "Max Microphone Volume", appDesc: "Sets your microphone volume to 100% and unmutes it",
       name: "Max microphone volume", desc: "Sets your default microphone to 100% and unmutes it.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, or sets it to 0% if KASPAR does not know it." },
+    { id: "gamerecording", app: "Disable Game Recording", appDesc: "Stops Game Bar from recording in the background",
+      name: "Disable game recording", desc: "Stops Xbox Game Bar from capturing games, also in the background.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "System\\GameConfigStore", "GameDVR_Enabled", DW, "0", "1"),
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "AppCaptureEnabled", DW, "0", "1") ] },
+    { id: "faststartup", app: "Disable Fast Startup", appDesc: "Shuts the PC down fully, useful for dual boot",
+      name: "Disable Fast Startup", desc: "Shut down really shuts down instead of hibernating part of Windows. Helps with dual boot; starting takes a little longer.", tag: "Moderate", docs: null, writes: [
+      r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "HiberbootEnabled", DW, "0", "1") ] },
+    { id: "longpaths", app: "Enable Long Paths", appDesc: "Allows file paths longer than 260 characters",
+      name: "Enable long paths", desc: "Lets programs that support it use file paths longer than 260 characters. Needs a restart.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "LongPathsEnabled", DW, "1", "0") ] },
   ]},
 ];
 
