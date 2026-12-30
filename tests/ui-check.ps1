@@ -387,6 +387,31 @@ Wait-For 'the repair in the status line' { Find-Named 'Fix Problems: repaired Pr
 if (Test-Path $printJob) { throw 'The print job is still there.' }
 if ((Get-Service Spooler).Status -ne 'Running') { throw 'The print service does not run.' }
 
+# The account window stays open and says what is wrong. Nothing is created here, SystemTests.cs does that.
+Click-Button 'Go to Privacy & Ads'
+Start-Sleep -Seconds 1
+Click-Button 'Open Local Account Setup'
+function Set-Box([string] $name, [string] $value) {
+    $edit = Wait-For "box '$name'" {
+        Find-Named $name | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' } | Select-Object -First 1
+    }
+    $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($value)
+}
+Set-Box 'Username' 'not@allowed'
+Click-Button 'Create'
+Wait-For 'the problem with the name' { Find-Named 'These characters are not allowed*' } | Out-Null
+Set-Box 'Username' 'kaspar-ui'
+# Typed, because a password box may not take a value from outside.
+$password = Wait-For 'password box' {
+    Find-Named 'Password' | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' } | Select-Object -First 1
+}
+$password.SetFocus()
+[System.Windows.Forms.SendKeys]::SendWait('one')
+Click-Button 'Create'
+Wait-For 'the problem with the passwords' { Find-Named 'The two passwords are not the same.' } | Out-Null
+Save-Screenshot '22-local-account'
+(Wait-For 'cancel button of the account' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
 # The window must not close in the middle of something. Whether the restore point works does not matter here.
 Click-Button 'Restore Point'
 Start-Sleep -Milliseconds 200
