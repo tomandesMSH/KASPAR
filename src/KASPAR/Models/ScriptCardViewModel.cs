@@ -12,10 +12,19 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
     private bool _isPinned;
     private TweakState _state;
 
-    public ScriptCardViewModel(ScriptDefinition definition)
+    /// <param name="windowsBuild">The build of this PC, see <see cref="ScriptDefinition.MinBuild"/>.</param>
+    public ScriptCardViewModel(ScriptDefinition definition, int windowsBuild)
     {
         Definition = definition;
+        IsSupported = definition.IsSupportedOn(windowsBuild);
     }
+
+    public bool IsSupported { get; }
+    /// <summary>
+    /// False if the tweak is for a newer Windows and not on either. One that is on, for example because an earlier
+    /// KASPAR ran it anyway, can still be reverted.
+    /// </summary>
+    public bool IsUsable => IsSupported || State == TweakState.On;
 
     public ScriptDefinition Definition { get; }
 
@@ -45,10 +54,11 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(StateBrush));
             OnPropertyChanged(nameof(StateHint));
             OnPropertyChanged(nameof(QuickActionLabel));
+            OnPropertyChanged(nameof(IsUsable));
         }
     }
 
-    public string StateLabel => State.ToString();
+    public string StateLabel => IsUsable ? State.ToString() : "N/A";
 
     public SolidColorBrush StateBrush => State switch
     {
@@ -59,6 +69,8 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
 
     public string StateHint => State switch
     {
+        TweakState.On when !IsSupported => $"This tweak is set, but does nothing before {Definition.RequiredWindows}.",
+        _ when !IsSupported => $"This tweak needs {Definition.RequiredWindows} or newer.",
         TweakState.On => "This tweak is applied.",
         TweakState.Partial => "Only some of this tweak's settings are in place.",
         TweakState.Off => "This tweak is not applied.",
@@ -73,7 +85,7 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
     public bool QuickActionReverts => State == TweakState.On && Definition.Revert is not null;
     /// <summary>What a click in the right-click menu does to this one tweak, whatever else is selected.</summary>
     public string QuickActionLabel =>
-        IsTool ? "Open" : QuickActionReverts ? "Turn off now" : Definition.Detect is not null ? "Turn on now" : "Run now";
+        !IsUsable ? $"Needs {Definition.RequiredWindows}" : IsTool ? "Open" : QuickActionReverts ? "Turn off now" : Definition.Detect is not null ? "Turn on now" : "Run now";
 
     public string DetailsLabel => $"What {Name} changes";
 

@@ -31,12 +31,34 @@ public class TweakProfileTests
         var profile = TweakProfile.Parse(
             """{"format":"kaspar-profile","version":1,"tweaks":["on","off","off","partial","mic","from-the-future"]}""");
         var plan = profile.Plan([Script("on", TweakState.On), Script("off", TweakState.Off), Script("partial", TweakState.Partial),
-            Script("mic", TweakState.Unknown, detectable: false), Script("not-in-profile", TweakState.Off)], new FakeRegistry());
+            Script("mic", TweakState.Unknown, detectable: false), Script("not-in-profile", TweakState.Off)], new FakeRegistry(), 26100);
 
         Assert.Equal(["off", "partial"], plan.ToTurnOn.Select(t => t.Script.Id));
         Assert.Equal(["on"], plan.AlreadyOn.Select(t => t.Script.Id));
         Assert.Equal(["mic", "from-the-future"], plan.Unsupported);
         Assert.Equal(0, _applied);
+    }
+
+    [Fact]
+    public void Plan_leaves_out_what_this_Windows_does_not_have()
+    {
+        ScriptDefinition Newer(string id, TweakState state) => new()
+        {
+            Id = id, Name = id, Description = "", Tag = ScriptTag.Safe, Apply = () => _applied++, Detect = _ => state,
+            MinBuild = WindowsBuild.Windows11,
+        };
+        ScriptDefinition[] scripts = [Script("any", TweakState.Off), Newer("off", TweakState.Off), Newer("on", TweakState.On)];
+        var profile = TweakProfile.FromIds(["any", "off", "on"]);
+
+        var onWindows10 = profile.Plan(scripts, new FakeRegistry(), 19045);
+        Assert.Equal(["any"], onWindows10.ToTurnOn.Select(t => t.Script.Id));
+        Assert.Equal(["on"], onWindows10.AlreadyOn.Select(t => t.Script.Id));
+        Assert.Equal(["off"], onWindows10.NeedNewerWindows.Select(t => t.Script.Id));
+        Assert.Empty(onWindows10.Unsupported);
+
+        var onWindows11 = profile.Plan(scripts, new FakeRegistry(), 22000);
+        Assert.Equal(["any", "off"], onWindows11.ToTurnOn.Select(t => t.Script.Id));
+        Assert.Empty(onWindows11.NeedNewerWindows);
     }
 
     [Theory]

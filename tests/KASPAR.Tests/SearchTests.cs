@@ -7,7 +7,7 @@ namespace KASPAR.Tests;
 public class SearchTests
 {
     private static List<CategoryViewModel> Catalog() => ScriptCatalog.Categories
-        .Select(c => new CategoryViewModel { Name = c.Name, Scripts = c.Scripts.Select(s => new ScriptCardViewModel(s)).ToList() })
+        .Select(c => new CategoryViewModel { Name = c.Name, Scripts = c.Scripts.Select(s => new ScriptCardViewModel(s, 26100)).ToList() })
         .ToList();
 
     [Theory]
@@ -58,12 +58,41 @@ public class SearchTests
     }
 
     [Fact]
+    public void A_tweak_for_a_newer_Windows_is_not_offered_but_can_be_turned_off()
+    {
+        var state = TweakState.Off;
+        var card = new ScriptCardViewModel(new ScriptDefinition
+        {
+            Id = "a", Name = "a", Description = "", Tag = ScriptTag.Safe, Detect = _ => state, Revert = () => { },
+            MinBuild = KASPAR.Services.WindowsBuild.Windows11,
+        }, 19045);
+        var category = new CategoryViewModel { Name = "C", Scripts = [card] };
+
+        category.RefreshStates(new FakeRegistry());
+        Assert.False(card.IsUsable);
+        Assert.Equal("N/A", card.StateLabel);
+        Assert.Equal("Needs Windows 11", card.QuickActionLabel);
+        Assert.Equal("0 of 0 on", category.OnSummary);
+
+        var changed = new List<string?>();
+        card.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        state = TweakState.On; // an earlier KASPAR ran it anyway
+        category.RefreshStates(new FakeRegistry());
+        Assert.True(card.IsUsable);
+        Assert.Contains(nameof(card.IsUsable), changed);
+        Assert.Equal("On", card.StateLabel);
+        Assert.Contains("does nothing before Windows 11", card.StateHint);
+        Assert.Equal("Turn off now", card.QuickActionLabel);
+        Assert.Equal("1 of 1 on", category.OnSummary);
+    }
+
+    [Fact]
     public void Summary_counts_only_tweaks_that_can_be_on()
     {
         ScriptCardViewModel Card(string id, Func<IRegistryReader, TweakState>? detect) => new(new ScriptDefinition
         {
             Id = id, Name = id, Description = "", Tag = ScriptTag.Safe, Detect = detect,
-        });
+        }, 26100);
         var category = new CategoryViewModel
         {
             Name = "C",

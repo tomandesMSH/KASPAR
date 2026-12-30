@@ -47,9 +47,14 @@ internal static class ImportProfileDialog
         {
             AddSection($"Already on, no change ({plan.AlreadyOn.Count})", plan.AlreadyOn.Select(t => t.Script.Name));
         }
+        if (plan.NeedNewerWindows.Count > 0)
+        {
+            AddSection($"Skipped, not in this version of Windows ({plan.NeedNewerWindows.Count})",
+                plan.NeedNewerWindows.Select(t => $"{t.Script.Name}: needs {t.Script.RequiredWindows}"));
+        }
         if (plan.Unsupported.Count > 0)
         {
-            AddSection($"Skipped, not supported by this version ({plan.Unsupported.Count})", plan.Unsupported);
+            AddSection($"Skipped, not supported by this version of KASPAR ({plan.Unsupported.Count})", plan.Unsupported);
         }
         content.Children.Add(new TextBlock
         {

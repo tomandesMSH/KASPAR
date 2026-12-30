@@ -20,11 +20,22 @@ public sealed class PresetTests : IDisposable
         var scripts = ScriptCatalog.Categories.SelectMany(c => c.Scripts).ToList();
         Assert.All(TweakPreset.All, preset =>
         {
-            var plan = preset.ToProfile().Plan(scripts, new FakeRegistry());
+            var plan = preset.ToProfile().Plan(scripts, new FakeRegistry(), 26100);
             Assert.Empty(plan.Unsupported);
+            Assert.Empty(plan.NeedNewerWindows);
             Assert.Equal(preset.Tweaks.Order(), plan.ToTurnOn.Select(t => t.Script.Id).Order());
             Assert.All(plan.ToTurnOn, t => Assert.NotNull(t.Script.Revert));
         });
+    }
+
+    /// <summary>The name is shown to the user, and a build without one would read "Windows build 12345".</summary>
+    [Fact]
+    public void Required_Windows_versions_have_a_name()
+    {
+        var newer = ScriptCatalog.Categories.SelectMany(c => c.Scripts).Where(s => s.MinBuild > 0).ToList();
+        Assert.NotEmpty(newer);
+        Assert.All(newer, s => Assert.DoesNotContain("build", s.RequiredWindows));
+        Assert.All(newer, s => Assert.False(s.Interactive));
     }
 
     [Fact]

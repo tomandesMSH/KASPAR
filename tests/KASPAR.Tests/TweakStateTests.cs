@@ -78,7 +78,7 @@ public class TweakStateTests(ITestOutputHelper output)
         ScriptCardViewModel Card(string id, Func<IRegistryReader, TweakState>? detect) => new(new ScriptDefinition
         {
             Id = id, Name = id, Description = "", Tag = ScriptTag.Safe, Detect = detect,
-        }) { IsSelected = true };
+        }, 26100) { IsSelected = true };
 
         var on = Card("on", _ => TweakState.On);
         ScriptCardViewModel[] others = [Card("off", _ => TweakState.Off), Card("partial", _ => TweakState.Partial), Card("unknown", null)];

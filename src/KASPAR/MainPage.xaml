@@ -24,7 +24,7 @@
                     Padding="18,14" Tapped="ScriptCard_Tapped" Tag="{x:Bind}">
                 <Border.ContextFlyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="{x:Bind QuickActionLabel, Mode=OneWay}" Tag="{x:Bind}" Click="QuickAction_Click" />
+                        <MenuFlyoutItem Text="{x:Bind QuickActionLabel, Mode=OneWay}" IsEnabled="{x:Bind IsUsable, Mode=OneWay}" Tag="{x:Bind}" Click="QuickAction_Click" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="{x:Bind PinMenuLabel, Mode=OneWay}" Tag="{x:Bind}" Click="Pin_Click" />
                         <MenuFlyoutItem Text="What this changes" Tag="{x:Bind}" Click="ScriptDetails_Click" />

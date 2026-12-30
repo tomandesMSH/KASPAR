@@ -30,8 +30,8 @@ public sealed class CategoryViewModel : INotifyPropertyChanged
     }
 
     public int OnCount => Scripts.Count(s => s.State == TweakState.On);
-    /// <summary>Leaves out tools and one-off actions, which are never on or off.</summary>
-    public int SwitchableCount => Scripts.Count(s => s.Definition.Detect is not null);
+    /// <summary>Leaves out tools and one-off actions, which are never on or off, and tweaks for a newer Windows.</summary>
+    public int SwitchableCount => Scripts.Count(s => s.Definition.Detect is not null && s.IsUsable);
     public string OnSummary => $"{OnCount} of {SwitchableCount} on";
     /// <summary>The same numbers for the narrow sidebar.</summary>
     public string ShortOnSummary => $"{OnCount}/{SwitchableCount}";

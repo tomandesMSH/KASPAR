@@ -27,6 +27,13 @@ internal static class TweakDetailsDialog
             content.Children.Add(Text($"Current state: {state}"));
         }
 
+        var supported = script.IsSupportedOn(WindowsBuild.Number);
+        if (!supported)
+        {
+            content.Children.Add(Text($"Does nothing on this PC: it needs {script.RequiredWindows} (build {script.MinBuild}) or newer, "
+                + $"and this is build {WindowsBuild.Number}."));
+        }
+
         if (script.RegistryValues is { } values)
         {
             foreach (var key in values.Describe(reader, OriginalValueStore.Default).GroupBy(c => c.Key))
@@ -63,7 +70,7 @@ internal static class TweakDetailsDialog
             XamlRoot = xamlRoot,
             Title = script.Name,
             Content = new ScrollViewer { Content = content, MaxHeight = 360, Padding = new Thickness(0, 0, 14, 0) },
-            PrimaryButtonText = primary == Choice.Revert ? "Revert" : script.Interactive ? "Open" : "Run",
+            PrimaryButtonText = primary == Choice.Revert ? "Revert" : !supported ? "" : script.Interactive ? "Open" : "Run",
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };

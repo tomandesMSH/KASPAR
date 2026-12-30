@@ -1,4 +1,5 @@
 using KASPAR.Dialogs;
+using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 
 namespace KASPAR.Models;
@@ -83,6 +84,7 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.RecallSnapshots.Revert,
                     Detect = TweakLibrary.RecallSnapshots.GetState,
                     RegistryValues = TweakLibrary.RecallSnapshots,
+                    MinBuild = WindowsBuild.Windows11Version24H2,
                     NeedsRestart = true,
                 },
                 new()
@@ -173,6 +175,7 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.ClassicRClickRevert,
                     Detect = TweakLibrary.ClassicRClickState,
                     RegistryValues = TweakLibrary.ClassicRClickValues,
+                    MinBuild = WindowsBuild.Windows11,
                     DocsAnchor = "rmenu",
                 },
                 new()
@@ -197,6 +200,7 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.EndTask.Revert,
                     Detect = TweakLibrary.EndTask.GetState,
                     RegistryValues = TweakLibrary.EndTask,
+                    MinBuild = WindowsBuild.Windows11Version22H2,
                     DocsAnchor = "endtask",
                 },
                 new()
@@ -209,6 +213,7 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.DropFileRemove.Revert,
                     Detect = TweakLibrary.DropFileRemove.GetState,
                     RegistryValues = TweakLibrary.DropFileRemove,
+                    MinBuild = WindowsBuild.Windows11Version22H2,
                     NeedsRestart = true,
                     DocsAnchor = "dropfileremove",
                 },
@@ -255,6 +260,7 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.AltTabWindowsOnly.Revert,
                     Detect = TweakLibrary.AltTabWindowsOnly.GetState,
                     RegistryValues = TweakLibrary.AltTabWindowsOnly,
+                    MinBuild = WindowsBuild.Windows10Version20H2,
                 },
                 new()
                 {
@@ -329,6 +335,7 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.TaskbarLeft.Revert,
                     Detect = TweakLibrary.TaskbarLeft.GetState,
                     RegistryValues = TweakLibrary.TaskbarLeft,
+                    MinBuild = WindowsBuild.Windows11,
                 },
                 new()
                 {
@@ -351,6 +358,7 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.Widgets.Revert,
                     Detect = TweakLibrary.Widgets.GetState,
                     RegistryValues = TweakLibrary.Widgets,
+                    MinBuild = WindowsBuild.Windows11,
                     NeedsRestart = true,
                 },
                 new()
@@ -385,6 +393,7 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.CompactView.Revert,
                     Detect = TweakLibrary.CompactView.GetState,
                     RegistryValues = TweakLibrary.CompactView,
+                    MinBuild = WindowsBuild.Windows11,
                 },
             },
         },

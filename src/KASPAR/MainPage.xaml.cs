@@ -43,7 +43,7 @@ public sealed partial class MainPage : Page
             .Select(c => new CategoryViewModel
             {
                 Name = c.Name,
-                Scripts = c.Scripts.Select(s => new ScriptCardViewModel(s)).ToList(),
+                Scripts = c.Scripts.Select(s => new ScriptCardViewModel(s, WindowsBuild.Number)).ToList(),
             })
             .ToList();
         _allCards = _categories.SelectMany(c => c.Scripts).ToList();
@@ -275,7 +275,7 @@ public sealed partial class MainPage : Page
         ToolTipService.SetToolTip(item, preset.Description);
         item.Click += async (_, _) => await _actions.RunAsync("preset " + preset.Name, () =>
         {
-            var plan = preset.ToProfile().Plan(_allCards.Select(c => c.Definition), _registry);
+            var plan = preset.ToProfile().Plan(_allCards.Select(c => c.Definition), _registry, WindowsBuild.Number);
             return ApplyPlanAsync(plan, "Applying Preset...", preset.Name, preset.Description);
         });
         return item;
@@ -343,7 +343,7 @@ public sealed partial class MainPage : Page
             }
 
             plan = TweakProfile.Parse(await File.ReadAllTextAsync(file.Path))
-                .Plan(_allCards.Select(c => c.Definition), _registry);
+                .Plan(_allCards.Select(c => c.Definition), _registry, WindowsBuild.Number);
         }
         catch (Exception ex)
         {
@@ -377,7 +377,7 @@ public sealed partial class MainPage : Page
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var card in _categories.SelectMany(c => c.VisibleScripts))
+        foreach (var card in _categories.SelectMany(c => c.VisibleScripts).Where(c => c.IsUsable))
         {
             card.IsSelected = true;
         }
@@ -459,6 +459,14 @@ public sealed partial class MainPage : Page
             dialog.AddLog(line, RunProgressDialog.LineStyle.Done);
         }
 
+        // They would change nothing the user can see and then be shown as on.
+        var skipped = silent.Where(s => !s.IsSupportedOn(WindowsBuild.Number)).ToList();
+        foreach (var s in skipped)
+        {
+            dialog.AddLog($"  {s.Name} - skipped, needs {s.RequiredWindows}", RunProgressDialog.LineStyle.Error);
+        }
+        silent = silent.Except(skipped).ToList();
+
         int succeeded = 0, failed = 0;
         var completed = new List<ScriptDefinition>();
         // Undo must not turn off what was on before this run.
@@ -484,9 +492,10 @@ public sealed partial class MainPage : Page
             dialog.SetProgress((i + 1) * 100 / silent.Count);
         }
 
-        var summary = failed == 0
+        var summary = failed == 0 && skipped.Count == 0
             ? $"All {succeeded} script(s) completed successfully."
-            : $"Done: {succeeded} succeeded, {failed} failed.";
+            : $"Done: {succeeded} succeeded, {failed} failed" + (skipped.Count > 0 ? $", {skipped.Count} skipped." : ".");
+        dialog.SetProgress(100);
         dialog.AddLog(summary, failed == 0 ? RunProgressDialog.LineStyle.Done : RunProgressDialog.LineStyle.Error);
         dialog.Finish();
 
@@ -496,7 +505,7 @@ public sealed partial class MainPage : Page
         // Only tweaks confirmed as On are remembered; the rest could never be told apart from a revert by Windows.
         var turnedOn = completed.Where(s => s.GetState(_registry) == TweakState.On).Select(s => s.Id);
         var warning = UpdateApplied(() => _applied.Add(turnedOn, WindowsBuild.Current(_registry)));
-        StatusMessageText.Text = $"Last run: {succeeded}/{silent.Count} scripts OK" + warning;
+        StatusMessageText.Text = $"Last run: {succeeded}/{silent.Count} scripts OK" + (skipped.Count > 0 ? $", {skipped.Count} skipped" : "") + warning;
         // The next action can only open its dialog once this one is closed.
         await shown;
     }

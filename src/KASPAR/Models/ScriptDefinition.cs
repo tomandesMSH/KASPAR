@@ -1,3 +1,4 @@
+using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 
@@ -29,6 +30,10 @@ public sealed class ScriptDefinition
     public bool Interactive { get; init; }
     /// <summary>Windows picks the change up only after a restart, so the user is told that it is not visible yet.</summary>
     public bool NeedsRestart { get; init; }
+    /// <summary>The first Windows build that has what the tweak changes; on an older one it would do nothing. 0 for all.</summary>
+    public int MinBuild { get; init; }
+    public bool IsSupportedOn(int windowsBuild) => windowsBuild >= MinBuild;
+    public string RequiredWindows => WindowsBuild.NameOf(MinBuild);
     /// <summary>The tweak's section in scripts.html of the documentation; null if it has none.</summary>
     public string? DocsAnchor { get; init; }
 }

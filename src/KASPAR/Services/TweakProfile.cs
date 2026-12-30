@@ -44,23 +44,27 @@ internal sealed record TweakProfile(string? Format, int Version, IReadOnlyList<s
     }
 
     /// <summary>Works out what importing would do, without changing anything.</summary>
-    public ProfilePlan Plan(IEnumerable<ScriptDefinition> scripts, IRegistryReader reader)
+    public ProfilePlan Plan(IEnumerable<ScriptDefinition> scripts, IRegistryReader reader, int windowsBuild)
     {
         // Entries without Detect are one-off actions or dialogs; they are never exported and cannot be previewed.
         var supported = scripts.Where(s => s.Detect is not null && s.Apply is not null && Tweaks!.Contains(s.Id))
             .Select(s => new PlannedTweak(s, s.GetState(reader)))
             .ToList();
         return new ProfilePlan(
-            supported.Where(t => t.State != TweakState.On).ToList(),
+            supported.Where(t => t.State != TweakState.On && t.Script.IsSupportedOn(windowsBuild)).ToList(),
             supported.Where(t => t.State == TweakState.On).ToList(),
+            supported.Where(t => t.State != TweakState.On && !t.Script.IsSupportedOn(windowsBuild)).ToList(),
             Tweaks!.Distinct().Except(supported.Select(t => t.Script.Id)).ToList());
     }
 }
 
 internal sealed record PlannedTweak(ScriptDefinition Script, TweakState State);
 
+/// <param name="NeedNewerWindows">Known tweaks that would do nothing on this PC.</param>
+/// <param name="Unsupported">Ids this version of KASPAR cannot turn on.</param>
 internal sealed record ProfilePlan(
-    IReadOnlyList<PlannedTweak> ToTurnOn, IReadOnlyList<PlannedTweak> AlreadyOn, IReadOnlyList<string> Unsupported);
+    IReadOnlyList<PlannedTweak> ToTurnOn, IReadOnlyList<PlannedTweak> AlreadyOn,
+    IReadOnlyList<PlannedTweak> NeedNewerWindows, IReadOnlyList<string> Unsupported);
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(TweakProfile))]
