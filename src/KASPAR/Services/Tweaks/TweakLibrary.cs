@@ -301,7 +301,7 @@ internal static class TweakLibrary
         RestartExplorer();
     }
 
-    private static void RestartExplorer()
+    internal static void RestartExplorer()
     {
         var oldShell = ShellProcessId();
         using (var kill = Process.Start(new ProcessStartInfo("taskkill.exe", "/im explorer.exe /f")

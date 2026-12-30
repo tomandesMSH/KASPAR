@@ -539,6 +539,15 @@ public static class ScriptCatalog
                     Dialog = DnsServersDialog.ShowAsync,
                     Interactive = true,
                 },
+                new()
+                {
+                    Id = "fixproblems",
+                    Name = "Fix Problems",
+                    Description = "Repairs printing, Windows Update, the network and more",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = FixProblemsDialog.ShowAsync,
+                    Interactive = true,
+                },
             },
         },
     };
