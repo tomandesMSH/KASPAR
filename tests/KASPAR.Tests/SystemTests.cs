@@ -215,6 +215,78 @@ public sealed class SystemTests : IDisposable
         Assert.DoesNotContain(apps, a => a.IsSystem || a.Id == "Microsoft.WindowsStore");
     }
 
+    [SystemTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_app_can_be_removed_for_everyone_or_for_one_user(bool forEveryone)
+    {
+        const string unlock = @"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock";
+        const string allow = "AllowDevelopmentWithoutDevLicense";
+        var before = _registry.ReadValue(RegistryHive.LocalMachine, unlock, allow);
+        // Not in _dir: Windows may keep the folder of a removed app open for a moment.
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "kaspar-test-app");
+        Directory.CreateDirectory(folder);
+        File.Copy(SystemCommand.PathOf("where.exe"), Path.Combine(folder, "app.exe"), overwrite: true);
+        // Any picture will do as the logo; this one is a single pixel.
+        File.WriteAllBytes(Path.Combine(folder, "logo.png"), Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+        var manifest = Path.Combine(folder, "AppxManifest.xml");
+        File.WriteAllText(manifest, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+                     xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+                     xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+                     IgnorableNamespaces="uap rescap">
+              <Identity Name="KASPAR.SystemTest" Publisher="CN=KASPAR" Version="1.0.0.0" ProcessorArchitecture="x64" />
+              <Properties>
+                <DisplayName>KASPAR system test app</DisplayName>
+                <PublisherDisplayName>KASPAR</PublisherDisplayName>
+                <Logo>logo.png</Logo>
+              </Properties>
+              <Dependencies>
+                <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+              </Dependencies>
+              <Resources><Resource Language="en-us" /></Resources>
+              <Applications>
+                <Application Id="App" Executable="app.exe" EntryPoint="Windows.FullTrustApplication">
+                  <uap:VisualElements DisplayName="KASPAR system test app" Description="KASPAR" BackgroundColor="transparent"
+                                      Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+                </Application>
+              </Applications>
+              <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+            </Package>
+            """);
+        try
+        {
+            _registry.WriteValue(RegistryHive.LocalMachine, unlock, allow, 1);
+            RunPowerShell($"$ErrorActionPreference = 'Stop'; Add-AppxPackage -Register '{manifest}'");
+            var app = Assert.Single(await AppPackages.ListAsync(), a => a.Id == "KASPAR.SystemTest");
+
+            if (forEveryone)
+            {
+                await AppPackages.RemoveForEveryoneAsync(app);
+            }
+            else
+            {
+                using var self = System.Security.Principal.WindowsIdentity.GetCurrent();
+                AppPackages.RemoveForUser(app, self.User!.Value);
+            }
+            Assert.Null(AppPackages.FindByFamily(app.Family));
+        }
+        finally
+        {
+            RunPowerShell("Get-AppxPackage KASPAR.SystemTest | Remove-AppxPackage");
+            if (before is null)
+            {
+                _registry.DeleteValue(RegistryHive.LocalMachine, unlock, allow);
+            }
+            else
+            {
+                _registry.WriteValue(RegistryHive.LocalMachine, unlock, allow, before);
+            }
+        }
+    }
+
     [SystemFact]
     public void The_camera_can_be_turned_off_for_desktop_programs()
     {

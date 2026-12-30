@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using KASPAR.Services.Tweaks;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace KASPAR.Tests;
 public class AppPackagesTests
 {
     private static AppPackage App(string id, string? name = null, bool isSystem = false, bool inStartMenu = true) =>
-        new($"{id}_1.0.0.0_x64__abc", id, name ?? id, "Publisher", isSystem, inStartMenu);
+        new($"{id}_1.0.0.0_x64__abc", id, $"{id}_abc", name ?? id, "Publisher", isSystem, inStartMenu);
 
     [Fact]
     public void Often_removed_apps_come_first_and_each_part_is_sorted_by_name()
@@ -47,4 +48,22 @@ public class AppPackagesTests
     [InlineData("ms-resource:AppName", "Some.Id")]
     public void An_app_without_a_readable_name_is_shown_with_its_id(string? displayName, string expected) =>
         Assert.Equal(expected, AppPackages.ReadableName(displayName, "Some.Id"));
+
+    [Theory]
+    [InlineData("""<Application><VisualElements DisplayName="a" /></Application>""", true)]
+    [InlineData("""<Application><VisualElements AppListEntry="default" /></Application>""", true)]
+    [InlineData("""<Application><VisualElements AppListEntry="none" /></Application>""", false)]
+    [InlineData("""<Application><VisualElements AppListEntry="none" /></Application><Application><VisualElements /></Application>""", true)]
+    [InlineData("", false)]
+    public void The_manifest_tells_whether_an_app_is_in_the_Start_menu(string applications, bool expected)
+    {
+        // Real manifests put VisualElements in another namespace than the rest.
+        var manifest = XDocument.Parse($"""<Package xmlns="urn:a"><Applications>{applications.Replace("<VisualElements", "<VisualElements xmlns='urn:b'")}</Applications></Package>""");
+        Assert.Equal(expected, AppPackages.IsInStartMenu(manifest));
+    }
+
+    [Fact]
+    public void Removing_for_one_user_names_the_package_and_the_user() =>
+        Assert.EndsWith("Remove-AppxPackage -Package 'Some.App_1.0.0.0_x64__abc' -User 'S-1-5-21-1'\"",
+            AppPackages.RemoveArguments("Some.App_1.0.0.0_x64__abc", "S-1-5-21-1"));
 }
