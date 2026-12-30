@@ -175,7 +175,7 @@ $window = Wait-For 'main window' {
 foreach ($asset in 'kasparlogo.png', 'AppIcon.ico') {
     if (-not (Test-Path (Join-Path (Split-Path $App) "Assets/$asset"))) { throw "$asset is missing in the published app." }
 }
-Wait-For 'summary of enabled tweaks' { Find-Named '* of 36 tweaks on' } | Out-Null
+Wait-For 'summary of enabled tweaks' { Find-Named '* of 40 tweaks on' } | Out-Null
 $onAtStart = Get-OnCount
 Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
 Save-Screenshot '1-start'
@@ -394,6 +394,22 @@ Click-Button 'Undo last run (*'
 Click-Button 'Done - Close'
 Wait-For 'summary after the undo' { (Get-OnCount) -eq $onBefore } | Out-Null
 if (Find-Named 'Undo last run (*') { throw 'The undo button is still there after the undo.' }
+
+# The policies for the AI in Windows apps, which have to be gone again after the undo.
+$notepadPolicy = 'HKLM:\SOFTWARE\Policies\WindowsNotepad'
+$paintPolicy = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint'
+Click-Button 'Presets'
+Click-Button 'Less AI' 'MenuItem'
+Save-Screenshot '15-less-ai'
+Click-Button 'Apply (*'
+Click-Button 'Done - Close'
+Wait-For 'the undo button for the AI preset' { Find-Named 'Undo last run (*' } | Out-Null
+if ((Get-ItemProperty $notepadPolicy).DisableAIFeatures -ne 1) { throw 'The policy for Notepad is not set.' }
+if ((Get-ItemProperty $paintPolicy).DisableCocreator -ne 1) { throw 'The policy for Paint is not set.' }
+Click-Button 'Undo last run (*'
+Click-Button 'Done - Close'
+Wait-For 'summary after undoing the AI preset' { (Get-OnCount) -eq $onBefore } | Out-Null
+if ($null -ne (Get-ItemProperty $notepadPolicy).DisableAIFeatures) { throw 'The policy for Notepad is still set.' }
 
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
 Click-Button 'Go to Apps & Updates'
