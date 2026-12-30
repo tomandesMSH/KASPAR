@@ -93,6 +93,22 @@ internal static class AppPackages
         return Removable(packages);
     });
 
+    /// <summary>Name and publisher of an app of the user whose settings KASPAR changes, or null if it is not installed.</summary>
+    public static (string Name, string Publisher)? FindByFamily(string family)
+    {
+        try
+        {
+            var package = new PackageManager()
+                .FindPackagesForUserWithPackageTypes(SignedInUser.Other?.Sid ?? "", family, PackageTypes.Main).FirstOrDefault();
+            return package is null ? null : (ReadableName(package.DisplayName, package.Id.Name), PublisherOf(package));
+        }
+        catch (Exception)
+        {
+            // Half installed or being updated, as in ListAsync. The part before the last _ is the package name.
+            return (family.LastIndexOf('_') is > 0 and var end ? family[..end] : family, "");
+        }
+    }
+
     /// <summary>Removes the app with its settings and data for the account KASPAR runs as.</summary>
     public static async Task RemoveAsync(AppPackage app)
     {

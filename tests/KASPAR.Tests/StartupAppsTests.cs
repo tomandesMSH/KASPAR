@@ -9,6 +9,7 @@ public sealed class StartupAppsTests : IDisposable
     private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string Run32 = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
     private const string Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
+    private const string Packaged = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\";
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly FakeRegistry _registry = new();
@@ -19,7 +20,11 @@ public sealed class StartupAppsTests : IDisposable
     }
 
     private IReadOnlyList<StartupApp> List() =>
-        StartupApps.List(_registry, Path.Combine(_dir, "user"), Path.Combine(_dir, "common"));
+        StartupApps.List(_registry, Path.Combine(_dir, "user"), Path.Combine(_dir, "common"),
+            family => family.StartsWith("Gone") ? null : ("Name of " + family, family.StartsWith("Contoso") ? "Contoso" : ""));
+
+    private void AddPackaged(string family, string task, object state) =>
+        _registry.WriteValue(RegistryHive.CurrentUser, $@"{Packaged}{family}\{task}", "State", state);
 
     [Fact]
     public void Lists_every_source_with_the_place_where_windows_keeps_its_state()
@@ -75,6 +80,51 @@ public sealed class StartupAppsTests : IDisposable
         StartupApps.SetEnabled(_registry, List()[0], enabled: true);
         Assert.True(Assert.Single(List()).Enabled);
         Assert.Equal("a.exe", _registry.ReadValue(RegistryHive.CurrentUser, Run, "a"));
+    }
+
+    [Fact]
+    public void Lists_packaged_apps_that_are_installed_and_not_set_by_a_policy()
+    {
+        AddPackaged("Contoso.Chat_1", "ChatTask", 2);
+        AddPackaged("Two_1", "a", 1);
+        AddPackaged("Two_1", "b", 0);
+        AddPackaged("Gone_1", "Task", 2);
+        AddPackaged("PolicyOff_1", "Task", 3);
+        AddPackaged("PolicyOn_1", "Task", 4);
+        AddPackaged("NoNumber_1", "Schemas", "2");
+        _registry.WriteValue(RegistryHive.CurrentUser, Packaged + @"NoState_1\HAM", "Other", 2);
+
+        Assert.Equal(
+            [
+                ("Name of Contoso.Chat_1", true, "Store app - Contoso"),
+                ("Name of Two_1 (a)", false, "Store app"),
+                ("Name of Two_1 (b)", false, "Store app"),
+            ],
+            List().Select(a => (a.Name, a.Enabled, StartupApps.Describe(a))));
+    }
+
+    [Fact]
+    public void A_packaged_app_that_cannot_be_read_does_not_hide_the_others()
+    {
+        AddPackaged("Contoso.Chat_1", "ChatTask", 2);
+        AddPackaged("Locked_1", "Task", 2);
+        _registry.Hides = path => path.Contains("Locked_1");
+
+        Assert.Equal("Name of Contoso.Chat_1", Assert.Single(List()).Name);
+    }
+
+    [Fact]
+    public void Turning_a_packaged_app_off_keeps_it_from_turning_itself_on()
+    {
+        AddPackaged("Contoso.Chat_1", "ChatTask", 2);
+
+        StartupApps.SetEnabled(_registry, List()[0], enabled: false);
+        Assert.False(Assert.Single(List()).Enabled);
+        Assert.Equal(1, _registry.ReadValue(RegistryHive.CurrentUser, Packaged + @"Contoso.Chat_1\ChatTask", "State"));
+
+        StartupApps.SetEnabled(_registry, List()[0], enabled: true);
+        Assert.True(Assert.Single(List()).Enabled);
+        Assert.Equal(2, _registry.ReadValue(RegistryHive.CurrentUser, Packaged + @"Contoso.Chat_1\ChatTask", "State"));
     }
 
     [Theory]
