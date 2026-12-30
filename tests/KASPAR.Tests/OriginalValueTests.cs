@@ -78,6 +78,51 @@ public sealed class OriginalValueTests : IDisposable
         Assert.Equal(3, this[HKLM, "Policy"]);
     }
 
+    [Fact]
+    public void Revert_goes_back_to_a_tweak_that_was_half_on()
+    {
+        this[HKCU, "WithDefault"] = 0; // set by the user, for example only the apps are dark
+        this[HKLM, "Policy"] = 2;
+        Assert.Equal(TweakState.Partial, Tweak.GetState(_registry));
+
+        Tweak.Apply(_registry, Store());
+        Tweak.Apply(_registry, Store());
+        Assert.Equal(["0", "2", "not set"], Tweak.Describe(_registry, Store()).Select(c => c.AfterRevert));
+
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(0, this[HKCU, "WithDefault"]);
+        Assert.Equal(2, this[HKLM, "Policy"]);
+        Assert.Null(this[HKCU, "Text"]);
+
+        // Nothing is remembered any more, so a second time gives the Windows defaults.
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(1, this[HKCU, "WithDefault"]);
+        Assert.Equal(TweakState.Off, Tweak.GetState(_registry));
+    }
+
+    [Fact]
+    public void Applying_again_after_windows_reverted_a_part_keeps_the_first_originals()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        Tweak.Apply(_registry, Store());
+        _registry.Values.Remove((HKLM, "K", "Policy"));
+        Tweak.Apply(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(7, this[HKCU, "WithDefault"]);
+        Assert.Equal(TweakState.Off, Tweak.GetState(_registry));
+    }
+
+    [Fact]
+    public void Preview_of_a_half_on_tweak_says_what_revert_will_do()
+    {
+        this[HKCU, "WithDefault"] = 0;
+        var before = Tweak.Describe(_registry, Store()).Select(c => c.AfterRevert).ToList();
+        Assert.Equal(["0", "not set", "not set"], before);
+        Tweak.Apply(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(before, Tweak.Describe(_registry, Store()).Select(c => c.Now));
+    }
+
     [Theory]
     [InlineData(null)] // applied by a version that did not save anything
     [InlineData("{ broken")]

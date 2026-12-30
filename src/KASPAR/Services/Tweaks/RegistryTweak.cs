@@ -55,10 +55,14 @@ internal sealed class RegistryTweak(params RegValue[] values)
     public IEnumerable<string> ValueNames => values.Select(v => v.Name);
 
     /// <summary>Explains what the tweak does to this PC, without changing anything.</summary>
-    public IReadOnlyList<RegistryChange> Describe(IRegistryReader reader, OriginalValueStore originals) =>
-        values.Select(v => Describe(v, reader, originals)).ToList();
+    public IReadOnlyList<RegistryChange> Describe(IRegistryReader reader, OriginalValueStore originals)
+    {
+        // Unlike in Apply, a value that cannot be read must not hide the others.
+        var isOn = GetState(reader) == TweakState.On;
+        return values.Select(v => Describe(v, reader, originals, isOn)).ToList();
+    }
 
-    private static RegistryChange Describe(RegValue v, IRegistryReader reader, OriginalValueStore originals)
+    private static RegistryChange Describe(RegValue v, IRegistryReader reader, OriginalValueStore originals, bool isOn)
     {
         var root = v.Hive == RegistryHive.LocalMachine ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER";
         var name = v.Name.Length == 0 ? "(Default)" : v.Name;
@@ -75,8 +79,8 @@ internal sealed class RegistryTweak(params RegValue[] values)
         }
 
         var whenOn = applied ? now : v.Merge?.Invoke(now, v.Value) ?? v.Value;
-        // Apply saves the current value unless it is already applied, so that is what a later Revert finds.
-        var saved = applied ? originals.Find(v.Id) : ToSaved(now);
+        // What a later Revert finds: the value Apply is going to save, or the one it saved before.
+        var saved = NeedsSaving(v, applied, isOn, originals) ? ToSaved(now) : originals.Find(v.Id);
         var afterRevert = v.Merge is not null ? v.Merge(now, v.RevertValue!)
             : saved is not null ? saved.Value
             : v.RevertValue;
@@ -93,9 +97,9 @@ internal sealed class RegistryTweak(params RegValue[] values)
 
     internal void Apply(IRegistry registry, OriginalValueStore originals)
     {
-        // A value that is already applied says nothing about the time before, so an earlier entry for it is kept.
         // Merged values need no entry: everything the user set in them survives both Apply and Revert.
-        originals.Save(values.Where(v => v.Merge is null && !v.IsApplied(registry))
+        var isOn = values.All(v => v.IsApplied(registry));
+        originals.Save(values.Where(v => v.Merge is null && NeedsSaving(v, v.IsApplied(registry), isOn, originals))
             .ToDictionary(v => v.Id, v => ToSaved(registry.ReadValue(v.Hive, v.Path, v.Name))));
 
         foreach (var v in values)
@@ -103,6 +107,14 @@ internal sealed class RegistryTweak(params RegValue[] values)
             Write(registry, v, v.Value);
         }
     }
+
+    /// <summary>
+    /// Whether Apply has to remember the current data of a value. One that is already applied says nothing about the time
+    /// before if the whole tweak is on, or if there is an entry for it. Otherwise the user set it, for example dark apps
+    /// but light Windows, and Revert must not take that away.
+    /// </summary>
+    private static bool NeedsSaving(RegValue v, bool applied, bool isOn, OriginalValueStore originals) =>
+        !applied || (!isOn && originals.Find(v.Id) is null);
 
     internal void Revert(IRegistry registry, OriginalValueStore originals)
     {

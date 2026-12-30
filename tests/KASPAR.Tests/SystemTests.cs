@@ -30,15 +30,18 @@ public sealed class SystemTests : IDisposable
 
     [SystemTheory]
     [MemberData(nameof(DetectableTweaks))]
-    public void Tweak_is_on_after_apply_and_off_after_revert(string id)
+    public void Tweak_is_on_after_apply_and_as_before_after_revert(string id)
     {
         var tweak = ScriptCatalog.Categories.SelectMany(c => c.Scripts).Single(s => s.Id == id);
+
+        // Windows may come with some of a tweak's values, and Revert goes back to exactly that.
+        var expected = tweak.GetState(_registry) == TweakState.Partial ? TweakState.Partial : TweakState.Off;
 
         tweak.Apply!();
         Assert.Equal(TweakState.On, tweak.GetState(_registry));
 
         tweak.Revert!();
-        Assert.Equal(TweakState.Off, tweak.GetState(_registry));
+        Assert.Equal(expected, tweak.GetState(_registry));
     }
 
     [SystemFact]
