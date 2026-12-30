@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>43 tweaks, nothing hidden</h2>
+        <h2>45 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -835,6 +835,12 @@ const CATALOG = [
     { id: "longpaths", app: "Enable Long Paths", appDesc: "Allows file paths longer than 260 characters",
       name: "Enable long paths", desc: "Lets programs that support it use file paths longer than 260 characters. Needs a restart.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "LongPathsEnabled", DW, "1", "0") ] },
+  ]},
+  { app: "Network & Repair", name: "Network and repair", open: false, items: [
+    { id: "dnsservers", app: "DNS Servers", appDesc: "Faster lookups, or blocks ads and malware everywhere", interactive: true,
+      name: "DNS servers", desc: "Switches your connected networks to Cloudflare, Quad9, AdGuard or Google, for IPv4 and IPv6, and back to automatic. Can compare how fast they answer.", tag: "Moderate", docs: null, note: "Uses the Windows function SetInterfaceDnsSettings. If the provider does not answer on your network, nothing is changed. Servers you had set yourself are remembered and can be put back." },
+    { id: "fixproblems", app: "Fix Problems", appDesc: "Repairs printing, Windows Update, the network and more", interactive: true,
+      name: "Fix problems", desc: "Repairs what you tick: a stuck print queue, failing updates, a frozen taskbar, network trouble, a wrong clock or damaged Windows files.", tag: "Moderate", docs: null, note: "Uses only tools that come with Windows, such as DISM, SFC and netsh. There is no Revert. Deletes waiting print jobs or the list of past updates, but only for the problem you tick." },
   ]},
 ];
 
