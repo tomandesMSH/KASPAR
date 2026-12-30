@@ -108,8 +108,9 @@ Set-Content -Encoding utf8 (Join-Path $appFolder 'AppxManifest.xml') @"
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-         IgnorableNamespaces="uap rescap">
+         IgnorableNamespaces="uap desktop rescap">
   <Identity Name="KASPAR.UICheck" Publisher="CN=KASPAR" Version="1.0.0.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>$appName</DisplayName>
@@ -124,6 +125,11 @@ Set-Content -Encoding utf8 (Join-Path $appFolder 'AppxManifest.xml') @"
     <Application Id="App" Executable="app.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="$appName" Description="$appName" BackgroundColor="transparent"
                           Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="app.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="KasparUiCheck" Enabled="true" DisplayName="$appName" />
+        </desktop:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
@@ -142,7 +148,19 @@ if (-not (Test-Path $unlock)) { New-Item $unlock -Force | Out-Null }
 Set-ItemProperty $unlock 'AllowDevelopmentWithoutDevLicense' 1 -Type DWord
 Invoke-Appx "Add-AppxPackage -Register '$appFolder\AppxManifest.xml'" | Out-Host
 $appInstalled = [bool] (Invoke-Appx '(Get-AppxPackage KASPAR.UICheck).Name')
-if (-not $appInstalled) { Write-Warning 'The test app could not be installed, so removing an app is not checked.' }
+if (-not $appInstalled) { Write-Warning 'The test app could not be installed, so removing an app and its start with Windows are not checked.' }
+
+# Where Windows keeps whether the app starts at sign-in.
+$appStartup = $null
+if ($appInstalled) {
+    $family = Invoke-Appx '(Get-AppxPackage KASPAR.UICheck).PackageFamilyName'
+    $appStartup = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$family\KasparUiCheck"
+    $state = (Get-ItemProperty $appStartup -ErrorAction Ignore).State
+    Write-Host "State of the startup task that Windows wrote: '$state'"
+    if ($null -eq $state) { Write-Warning 'Windows did not write a state for the startup task, so the check writes it.' }
+    if (-not (Test-Path $appStartup)) { New-Item $appStartup -Force | Out-Null }
+    Set-ItemProperty $appStartup 'State' 2 -Type DWord
+}
 
 $process = Start-Process $App -PassThru
 $window = Wait-For 'main window' {
@@ -232,13 +250,24 @@ Click-Button 'Open Startup Apps'
 $toggle = $null
 $switch = Wait-For 'switch of the startup program' {
     Find-Named "$startupName*" |
-        Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+        Where-Object { $_.Current.Name -notlike "$appName*" -and $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } |
+        Select-Object -First 1
 }
 $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+$turnedOff = $startupName
+if ($appInstalled) {
+    $switch = Wait-For 'switch of the packaged app' {
+        Find-Named "$appName*" |
+            Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+    }
+    $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    $turnedOff += ", $appName"
+}
 Start-Sleep -Seconds 1
 Save-Screenshot '10-startup-apps'
 Click-Button 'Save'
-Wait-For 'result in the status line' { Find-Named "Startup Apps: turned off $startupName" } | Out-Null
+Wait-For 'result in the status line' { Find-Named "Startup Apps: turned off $turnedOff" } | Out-Null
+if ($appInstalled -and (Get-ItemProperty $appStartup).State -ne 1) { throw 'The packaged app is not turned off.' }
 $state = (Get-ItemProperty "$currentVersion\Explorer\StartupApproved\Run").$startupName
 if ($state[0] -ne 3) { throw "The startup program is not turned off: $state" }
 
