@@ -68,7 +68,12 @@ function RightClick-Text([string] $name) {
     $text = Wait-For "text '$name'" {
         Find-Named $name | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' } | Select-Object -First 1
     }
-    $area = $text.Current.BoundingRectangle
+    # Right after a search the cards still move, and the click would land next to the text.
+    $area = Wait-For "'$name' to stop moving" {
+        $before = $text.Current.BoundingRectangle
+        Start-Sleep -Milliseconds 400
+        if ($text.Current.BoundingRectangle -eq $before) { $before }
+    }
     [Native.Mouse]::SetCursorPos($area.X + $area.Width / 2, $area.Y + $area.Height / 2) | Out-Null
     [Native.Mouse]::mouse_event(0x0008, 0, 0, 0, 0) # right button down
     [Native.Mouse]::mouse_event(0x0010, 0, 0, 0, 0) # right button up
