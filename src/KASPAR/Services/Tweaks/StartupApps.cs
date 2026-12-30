@@ -21,7 +21,7 @@ internal static class StartupApps
 
     public static IReadOnlyList<StartupApp> List() => List(
         new SystemRegistry(),
-        Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+        SignedInUser.StartupFolder(),
         Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup));
 
     internal static IReadOnlyList<StartupApp> List(IRegistry registry, string userFolder, string commonFolder) =>
@@ -51,7 +51,7 @@ internal static class StartupApps
     public static string? Describe(StartupApp app)
     {
         // Reading from a network path could block the window for a long time.
-        if (ExecutablePath(app.Command) is not { } path || path.StartsWith(@"\\") || !Path.IsPathFullyQualified(path))
+        if (ExecutablePath(SignedInUser.Expand(app.Command)) is not { } path || path.StartsWith(@"\\") || !Path.IsPathFullyQualified(path))
         {
             return null;
         }
@@ -72,10 +72,10 @@ internal static class StartupApps
         }
     }
 
-    /// <summary>The program in a command line such as "C:\App\app.exe" /background, or null if it cannot be told.</summary>
+    /// <summary>The program in a command line such as "C:\App\app.exe" /background, or null if it cannot be told. Variables have to be replaced before.</summary>
     internal static string? ExecutablePath(string command)
     {
-        command = Environment.ExpandEnvironmentVariables(command).Trim();
+        command = command.Trim();
         if (command.StartsWith('"'))
         {
             var end = command.IndexOf('"', 1);
