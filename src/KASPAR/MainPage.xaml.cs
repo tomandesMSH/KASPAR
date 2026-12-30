@@ -88,8 +88,7 @@ public sealed partial class MainPage : Page
             {
                 AdminWarning.Severity = InfoBarSeverity.Informational;
                 AdminWarning.Title = $"KASPAR changes the settings of {signedIn.Name}, with the administrator rights of {admin}.";
-                AdminWarning.Message = $"Some changes show only after {signedIn.Name} signs out and in again. Uninstall Apps, and the personal "
-                    + $"files in Free Up Space, are still those of {admin}.";
+                AdminWarning.Message = $"Some changes show only after {signedIn.Name} signs out and in again.";
             }
             AdminWarning.IsOpen = true;
         }

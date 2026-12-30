@@ -1,4 +1,5 @@
 using KASPAR.Models;
+using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -24,6 +25,10 @@ internal static class FreeUpSpaceDialog
         var rows = DiskCleanup.Areas().Select(CreateRow).ToList();
         var content = new StackPanel { Width = 430, Spacing = 12 };
         content.Children.Add(new TextBlock { Text = FreeSpace(), TextWrapping = TextWrapping.Wrap });
+        if (SignedInUser.Other is { Sid: not null } user)
+        {
+            content.Children.Add(new TextBlock { Text = $"Personal files are those of {user.Name}.", TextWrapping = TextWrapping.Wrap });
+        }
         foreach (var row in rows)
         {
             content.Children.Add(Layout(row));
