@@ -246,9 +246,9 @@ internal static class PcBackup
     }
 
     private static IReadOnlyList<string> StoreApps() =>
-        // Windows only lists those of the account KASPAR runs as.
-        SignedInUser.Other is { } other
-            ? throw new InvalidOperationException($"KASPAR does not run as {other.Name}.")
+        // Without the SID, Windows would list those of the account KASPAR runs as.
+        SignedInUser.Other is { Sid: null } other
+            ? throw new InvalidOperationException($"KASPAR cannot look up the account {other.Name}.")
             : AppPackages.ListAsync().GetAwaiter().GetResult()
                 .Select(a => a.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 }
