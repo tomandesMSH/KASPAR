@@ -25,6 +25,10 @@ public sealed class RunProgressDialog
     private readonly ScrollViewer _scrollViewer;
     private readonly ProgressBar _progressBar;
     private bool _finished;
+    private bool _askedToWait;
+
+    /// <summary>The dialog whose work is still going on, or null.</summary>
+    public static RunProgressDialog? Working { get; private set; }
 
     public RunProgressDialog(XamlRoot xamlRoot, string title)
     {
@@ -50,7 +54,22 @@ public sealed class RunProgressDialog
         _dialog.Closing += (_, args) => args.Cancel = !_finished;
     }
 
-    public IAsyncOperation<ContentDialogResult> ShowAsync() => _dialog.ShowAsync();
+    public IAsyncOperation<ContentDialogResult> ShowAsync()
+    {
+        var shown = _dialog.ShowAsync();
+        Working = this;
+        return shown;
+    }
+
+    /// <summary>Tells the user why the window stays open.</summary>
+    public void AskToWait()
+    {
+        if (!_askedToWait)
+        {
+            _askedToWait = true;
+            AddLog("Please wait. Stopping now could leave Windows with a service turned off or a change half made.", LineStyle.Error);
+        }
+    }
 
     public void AddLog(string text, LineStyle style)
     {
@@ -78,6 +97,7 @@ public sealed class RunProgressDialog
     public void Finish()
     {
         _finished = true;
+        Working = null;
         _dialog.CloseButtonText = "Done - Close";
     }
 }

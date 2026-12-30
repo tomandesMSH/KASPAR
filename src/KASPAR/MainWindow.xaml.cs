@@ -30,6 +30,16 @@ public sealed partial class MainWindow : Window
             presenter.PreferredMinimumHeight = 520;
         }
 
+        // A repair stops services and starts them again at the end, so the app must not go away in between.
+        AppWindow.Closing += (_, args) =>
+        {
+            if (RunProgressDialog.Working is { } dialog)
+            {
+                args.Cancel = true;
+                dialog.AskToWait();
+            }
+        };
+
         // Navigate the root frame to the main page on startup.
         RootFrame.Navigate(typeof(MainPage));
     }
