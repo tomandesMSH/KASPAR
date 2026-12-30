@@ -48,6 +48,12 @@ internal sealed partial record SignedInUser(string Name, string? Sid)
             ?? @"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")
         : Environment.GetFolderPath(Environment.SpecialFolder.Startup);
 
+    /// <summary>The Documents folder of the user whose settings KASPAR changes.</summary>
+    public static string DocumentsFolder() => Other is { Sid: { } sid }
+        ? Expand(new SystemRegistryReader(sid).ReadValue(RegistryHive.CurrentUser, ShellFolders, "Personal") as string
+            ?? @"%USERPROFILE%\Documents")
+        : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
     // ─── Windows ────────────────────────────────────────────────────────────
 
     private static SignedInUser? Find()

@@ -216,6 +216,22 @@ public sealed class SystemTests : IDisposable
     }
 
     [SystemFact]
+    public void Drivers_can_be_saved_and_added_again()
+    {
+        PcBackup.Runner run = (tool, arguments) => SystemCommand.Run(tool, arguments, TimeSpan.FromMinutes(10));
+        PcBackup.SaveDrivers(_dir, run);
+        if (PcBackup.Find(_dir) is null)
+        {
+            return; // this PC only uses drivers that come with Windows
+        }
+        // They are all installed already, so this changes nothing.
+        PcBackup.RestoreDrivers(_dir, run);
+    }
+
+    [SystemFact]
+    public void Installed_programs_can_be_listed() => Assert.NotEmpty(PcBackup.Programs(_registry));
+
+    [SystemFact]
     public void Shutdown_flyout_mode_can_be_read_back()
     {
         var before = ShutdownFlyout.Current();

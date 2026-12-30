@@ -1,0 +1,254 @@
+using System.Globalization;
+using System.Text;
+using KASPAR.Models;
+using Microsoft.Win32;
+
+namespace KASPAR.Services.Tweaks;
+
+/// <summary>One thing the backup tool can save or put back.</summary>
+/// <param name="Suggested">Ticked from the start.</param>
+/// <param name="Run">Gets the folder of the backup and returns what it did. Throws if it did not work.</param>
+internal sealed record BackupPart(string Name, string Description, bool Suggested, Func<string, BackupOutcome> Run);
+
+internal sealed record BackupOutcome(string Message, bool NeedsRestart = false);
+
+/// <summary>
+/// Saves what is tedious to find again after installing Windows anew, and puts drivers and Wi-Fi networks back.
+/// Everything is a plain file that Windows can also read without KASPAR.
+/// </summary>
+internal static class PcBackup
+{
+    /// <summary>Runs a command line tool of Windows and returns its exit code.</summary>
+    internal delegate int Runner(string tool, string arguments);
+
+    private const string FolderName = "KASPAR backup";
+    private const string DriversFolder = "Drivers";
+    private const string WifiFolder = "Wi-Fi";
+    private const string ProgramsFile = "Programs.txt";
+    private const string ProfileFile = "kaspar-profile.json";
+
+    // Exit codes of pnputil.exe.
+    private const int NothingToDo = 259; // ERROR_NO_MORE_ITEMS
+    private const int RestartRequired = 3010;
+    private const int RestartStarted = 1641;
+
+    private static int RunTool(string tool, string arguments) => SystemCommand.Run(tool, arguments, TimeSpan.FromMinutes(30));
+
+    /// <summary>What a new backup can hold.</summary>
+    public static IReadOnlyList<BackupPart> ToSave(IRegistry registry) =>
+    [
+        new("Drivers", "All drivers that did not come with Windows. Can take a few minutes and some gigabytes", true,
+            folder => SaveDrivers(folder, RunTool)),
+        new("List of programs", "Names and versions to look up later. The programs themselves are not saved", true,
+            folder => SavePrograms(folder, registry, StoreApps)),
+        new("KASPAR tweaks", "The tweaks that are on now, for Import profile", true,
+            folder => SaveProfile(folder, registry)),
+        new("Wi-Fi networks and passwords", "Not encrypted: anyone who can open the folder can read the passwords", false,
+            folder => SaveWifi(folder, RunTool)),
+    ];
+
+    /// <summary>What can be put back from this folder; none if it is not a backup.</summary>
+    public static IReadOnlyList<BackupPart> ToRestore(string folder)
+    {
+        var parts = new List<BackupPart>();
+        if (HasFiles(Path.Combine(folder, DriversFolder), "*.inf"))
+        {
+            parts.Add(new("Drivers", "Windows only uses those that fit this PC and are better than what it has", true,
+                f => RestoreDrivers(f, RunTool)));
+        }
+        if (HasFiles(Path.Combine(folder, WifiFolder), "*.xml"))
+        {
+            parts.Add(new("Wi-Fi networks and passwords", "Replaces saved networks of the same name", true,
+                f => RestoreWifi(f, RunTool)));
+        }
+        return parts;
+    }
+
+    // ─── Folders ────────────────────────────────────────────────────────────
+
+    /// <summary>A folder that does not exist yet, so a backup never mixes with an earlier one.</summary>
+    internal static string NewFolder(string parent, DateTime now)
+    {
+        var name = $"{FolderName} {now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        var folder = Path.Combine(parent, name);
+        for (var i = 2; Directory.Exists(folder); i++)
+        {
+            folder = Path.Combine(parent, $"{name} ({i})");
+        }
+        return folder;
+    }
+
+    /// <summary>
+    /// The backup the user means: the folder itself, or else the newest one directly inside it. Null if there is none.
+    /// </summary>
+    internal static string? Find(string folder)
+    {
+        try
+        {
+            if (ToRestore(folder).Count > 0)
+            {
+                return folder;
+            }
+            return !Directory.Exists(folder) ? null : new DirectoryInfo(folder).EnumerateDirectories(FolderName + "*")
+                .OrderByDescending(d => d.CreationTimeUtc)
+                .Select(d => d.FullName)
+                .FirstOrDefault(f => ToRestore(f).Count > 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Installing Windows again usually erases this drive.</summary>
+    public static bool IsOnWindowsDrive(string folder) => string.Equals(
+        Path.GetPathRoot(folder), Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasFiles(string folder, string pattern) => Count(folder, pattern) > 0;
+
+    private static int Count(string folder, string pattern) =>
+        Directory.Exists(folder) ? Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories).Count() : 0;
+
+    // ─── Drivers ────────────────────────────────────────────────────────────
+
+    internal static BackupOutcome SaveDrivers(string folder, Runner run)
+    {
+        var target = Directory.CreateDirectory(Path.Combine(folder, DriversFolder)).FullName;
+        var code = run("pnputil.exe", $"/export-driver * \"{target}\"");
+        var saved = Count(target, "*.inf");
+        if (code != 0 && !(code == NothingToDo && saved == 0))
+        {
+            throw new InvalidOperationException($"Windows could not save all drivers (error {code}), {saved} were saved");
+        }
+        if (saved == 0)
+        {
+            Directory.Delete(target, recursive: true);
+            return new BackupOutcome("this PC only uses drivers that come with Windows");
+        }
+        return new BackupOutcome($"{saved} driver(s) saved");
+    }
+
+    internal static BackupOutcome RestoreDrivers(string folder, Runner run)
+    {
+        // Windows checks the signature of each driver itself.
+        var code = run("pnputil.exe", $"/add-driver \"{Path.Combine(folder, DriversFolder, "*.inf")}\" /subdirs /install");
+        return code switch
+        {
+            0 => new BackupOutcome("drivers added"),
+            NothingToDo => new BackupOutcome("this PC already has the best drivers"),
+            RestartRequired or RestartStarted => new BackupOutcome("drivers added", NeedsRestart: true),
+            _ => throw new InvalidOperationException($"Windows did not accept all drivers (error {code})"),
+        };
+    }
+
+    // ─── Wi-Fi ──────────────────────────────────────────────────────────────
+
+    internal static BackupOutcome SaveWifi(string folder, Runner run)
+    {
+        var target = Directory.CreateDirectory(Path.Combine(folder, WifiFolder)).FullName;
+        var code = run("netsh.exe", $"wlan export profile key=clear folder=\"{target}\"");
+        var saved = Count(target, "*.xml");
+        if (saved == 0)
+        {
+            Directory.Delete(target, recursive: true);
+            // Also an error on a PC without Wi-Fi, and the exit code does not tell the two apart.
+            throw new InvalidOperationException("Windows found no saved Wi-Fi networks");
+        }
+        return code == 0
+            ? new BackupOutcome($"{saved} Wi-Fi network(s) saved")
+            : throw new InvalidOperationException($"Windows could not save all Wi-Fi networks (error {code}), {saved} were saved");
+    }
+
+    internal static BackupOutcome RestoreWifi(string folder, Runner run)
+    {
+        var files = Directory.GetFiles(Path.Combine(folder, WifiFolder), "*.xml", SearchOption.AllDirectories);
+        var added = files.Count(f => run("netsh.exe", $"wlan add profile filename=\"{f}\" user=all") == 0);
+        return added == files.Length
+            ? new BackupOutcome($"{added} Wi-Fi network(s) added")
+            : throw new InvalidOperationException($"{added} of {files.Length} Wi-Fi networks were added. Is Wi-Fi turned on?");
+    }
+
+    // ─── Lists ──────────────────────────────────────────────────────────────
+
+    private static BackupOutcome SaveProfile(string folder, IRegistryReader registry)
+    {
+        var profile = TweakProfile.FromCurrentState(ScriptCatalog.Categories.SelectMany(c => c.Scripts), registry);
+        if (profile.Tweaks!.Count == 0)
+        {
+            return new BackupOutcome("no KASPAR tweaks are on");
+        }
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, ProfileFile), profile.ToJson());
+        return new BackupOutcome($"{profile.Tweaks.Count} tweak(s) saved");
+    }
+
+    internal static BackupOutcome SavePrograms(string folder, IRegistry registry, Func<IReadOnlyList<string>> storeApps)
+    {
+        var programs = Programs(registry);
+        IReadOnlyList<string> apps;
+        string? problem = null;
+        try
+        {
+            apps = storeApps();
+        }
+        catch (Exception ex)
+        {
+            // The programs are the more important half.
+            apps = [];
+            problem = $"Could not be read: {ex.Message}";
+        }
+
+        var text = new StringBuilder().AppendLine("Programs").AppendLine("--------");
+        foreach (var program in programs)
+        {
+            text.AppendLine(program);
+        }
+        text.AppendLine().AppendLine("Apps from the Microsoft Store or that came with Windows")
+            .AppendLine("-------------------------------------------------------");
+        foreach (var app in problem is null ? apps : [problem])
+        {
+            text.AppendLine(app);
+        }
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, ProgramsFile), text.ToString());
+        return new BackupOutcome($"{programs.Count + apps.Count} program(s) listed");
+    }
+
+    /// <summary>The programs that Settings lists too, each with its version.</summary>
+    internal static IReadOnlyList<string> Programs(IRegistry registry)
+    {
+        const string uninstall = @"Microsoft\Windows\CurrentVersion\Uninstall";
+        (RegistryHive Hive, string Path)[] lists =
+        [
+            (RegistryHive.LocalMachine, $@"SOFTWARE\{uninstall}"),
+            (RegistryHive.LocalMachine, $@"SOFTWARE\WOW6432Node\{uninstall}"), // 32-bit programs
+            (RegistryHive.CurrentUser, $@"Software\{uninstall}"),
+        ];
+        var found = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var (hive, path) in lists)
+        {
+            foreach (var key in registry.SubKeyNames(hive, path))
+            {
+                string? Text(string name) => (registry.ReadValue(hive, $@"{path}\{key}", name) as string)?.Trim();
+
+                // Parts and updates of other programs; Windows hides them as well.
+                var isHidden = registry.ReadValue(hive, $@"{path}\{key}", "SystemComponent") is 1
+                    || Text("ParentKeyName") is { Length: > 0 };
+                if (isHidden || Text("DisplayName") is not { Length: > 0 } name)
+                {
+                    continue;
+                }
+                var version = Text("DisplayVersion");
+                found.Add(string.IsNullOrEmpty(version) || name.Contains(version) ? name : $"{name} ({version})");
+            }
+        }
+        return found.ToList();
+    }
+
+    private static IReadOnlyList<string> StoreApps() =>
+        // Windows only lists those of the account KASPAR runs as.
+        SignedInUser.Other is { } other
+            ? throw new InvalidOperationException($"KASPAR does not run as {other.Name}.")
+            : AppPackages.ListAsync().GetAwaiter().GetResult()
+                .Select(a => a.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+}

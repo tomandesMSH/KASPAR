@@ -586,6 +586,15 @@ public static class ScriptCatalog
                     Dialog = FixProblemsDialog.ShowAsync,
                     Interactive = true,
                 },
+                new()
+                {
+                    Id = "pcbackup",
+                    Name = "Back Up for Reinstall",
+                    Description = "Saves drivers, Wi-Fi networks and a list of programs",
+                    Tag = ScriptTag.Safe,
+                    Dialog = PcBackupDialog.ShowAsync,
+                    Interactive = true,
+                },
             },
         },
     };
