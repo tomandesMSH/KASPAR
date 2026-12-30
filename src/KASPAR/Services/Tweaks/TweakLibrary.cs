@@ -14,6 +14,8 @@ internal static class TweakLibrary
     private const RegistryHive HKLM = RegistryHive.LocalMachine;
 
     private const string ContentDeliveryManager = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+    private const string ExplorerAdvanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+    private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private const string ClassicMenuClsid = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 
     public static readonly RegistryTweak AdvertisementId = new(
@@ -46,6 +48,79 @@ internal static class TweakLibrary
     public static readonly RegistryTweak AskCopilot = new(
         RegValue.Str(HKCU, @"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked", "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}", "", null),
         RegValue.Str(HKCU, @"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked", "{241F3F77-3B9E-4C64-8E2E-1A7C62C2F1AE}", "", null));
+
+    public static readonly RegistryTweak LockScreenAds = new(
+        RegValue.Dword(HKCU, ContentDeliveryManager, "RotatingLockScreenOverlayEnabled", 0, 1),
+        RegValue.Dword(HKCU, ContentDeliveryManager, "SubscribedContent-338387Enabled", 0, 1));
+
+    public static readonly RegistryTweak SetupReminders = new(
+        RegValue.Dword(HKCU, @"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, null),
+        RegValue.Dword(HKCU, ContentDeliveryManager, "SubscribedContent-338389Enabled", 0, 1));
+
+    public static readonly RegistryTweak RecallSnapshots = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1, null));
+
+    public static readonly RegistryTweak DarkMode = new(
+        RegValue.Dword(HKCU, Personalize, "AppsUseLightTheme", 0, 1),
+        RegValue.Dword(HKCU, Personalize, "SystemUsesLightTheme", 0, 1))
+    {
+        Notify = () => BroadcastSettingChange("ImmersiveColorSet"),
+    };
+
+    public static readonly RegistryTweak FileExtensions = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "HideFileExt", 0, 1)) { Notify = RefreshExplorer };
+
+    /// <summary>2 is "do not show"; Windows does not use 0.</summary>
+    public static readonly RegistryTweak HiddenFiles = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "Hidden", 1, 2)) { Notify = RefreshExplorer };
+
+    public static readonly RegistryTweak OpenToThisPc = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "LaunchTo", 1, null));
+
+    public static readonly RegistryTweak TaskbarLeft = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "TaskbarAl", 0, null)) { Notify = RefreshTaskbar };
+
+    public static readonly RegistryTweak ClockSeconds = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "ShowSecondsInSystemClock", 1, null)) { Notify = RefreshTaskbar };
+
+    /// <summary>The policy, because Windows refuses to let programs write the per-user TaskbarDa value.</summary>
+    public static readonly RegistryTweak Widgets = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, null));
+
+    public static readonly RegistryTweak FastStartup = new(
+        RegValue.Dword(HKLM, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0, 1));
+
+    public static readonly RegistryTweak GameRecording = new(
+        RegValue.Dword(HKCU, @"System\GameConfigStore", "GameDVR_Enabled", 0, 1),
+        RegValue.Dword(HKCU, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, 1));
+
+    public static readonly RegistryTweak LongPaths = new(
+        RegValue.Dword(HKLM, @"SYSTEM\CurrentControlSet\Control\FileSystem", "LongPathsEnabled", 1, 0));
+
+    private static void RefreshTaskbar() => BroadcastSettingChange("TraySettings");
+
+    /// <summary>Makes open File Explorer windows and the desktop read their settings again.</summary>
+    private static void RefreshExplorer()
+    {
+        const int assocChanged = 0x08000000; // SHCNE_ASSOCCHANGED
+        SHChangeNotify(assocChanged, 0, 0, 0);
+    }
+
+    /// <summary>A window that does not answer is skipped, so one frozen program cannot block the run.</summary>
+    private static void BroadcastSettingChange(string area)
+    {
+        const nint everyWindow = 0xFFFF; // HWND_BROADCAST
+        const uint settingChange = 0x001A; // WM_SETTINGCHANGE
+        const uint abortIfHung = 0x0002; // SMTO_ABORTIFHUNG
+        SendMessageTimeout(everyWindow, settingChange, 0, area, abortIfHung, 200, out _);
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, uint flags, nint item1, nint item2);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
+    private static extern nint SendMessageTimeout(
+        nint window, uint message, nint wParam, string lParam, uint flags, uint timeoutMs, out nint result);
 
     /// <summary>510 is Windows' default Flags bitmask (SKF_AVAILABLE|HOTKEYACTIVE|CONFIRMHOTKEY|...); 506 clears
     /// just SKF_HOTKEYACTIVE (0x4), so Sticky Keys stays toggleable in Settings but the Shift x5 popup is gone.

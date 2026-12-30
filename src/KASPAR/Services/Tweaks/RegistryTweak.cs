@@ -37,9 +37,20 @@ internal sealed record RegistryChange(string Key, string Name, string Now, strin
 /// <summary>A tweak made of plain registry writes; replaces the old winreg-based Python scripts.</summary>
 internal sealed class RegistryTweak(params RegValue[] values)
 {
-    public void Apply() => Apply(new SystemRegistry(), OriginalValueStore.Default);
+    /// <summary>Tells the running Windows about the change, for values it would otherwise read only at sign-in.</summary>
+    public Action? Notify { get; init; }
 
-    public void Revert() => Revert(new SystemRegistry(), OriginalValueStore.Default);
+    public void Apply()
+    {
+        Apply(new SystemRegistry(), OriginalValueStore.Default);
+        Notify?.Invoke();
+    }
+
+    public void Revert()
+    {
+        Revert(new SystemRegistry(), OriginalValueStore.Default);
+        Notify?.Invoke();
+    }
 
     public IEnumerable<string> ValueNames => values.Select(v => v.Name);
 

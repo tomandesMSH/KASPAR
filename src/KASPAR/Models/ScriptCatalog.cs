@@ -53,6 +53,40 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "lockscreenads",
+                    Name = "Remove Lock Screen Ads",
+                    Description = "Hides tips and suggestions on the lock screen",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.LockScreenAds.Apply,
+                    Revert = TweakLibrary.LockScreenAds.Revert,
+                    Detect = TweakLibrary.LockScreenAds.GetState,
+                    RegistryValues = TweakLibrary.LockScreenAds,
+                },
+                new()
+                {
+                    Id = "setupreminders",
+                    Name = "Disable Setup Reminders",
+                    Description = "Stops Windows tips and requests to finish setting up",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.SetupReminders.Apply,
+                    Revert = TweakLibrary.SetupReminders.Revert,
+                    Detect = TweakLibrary.SetupReminders.GetState,
+                    RegistryValues = TweakLibrary.SetupReminders,
+                },
+                new()
+                {
+                    Id = "recall",
+                    Name = "Disable Recall Snapshots",
+                    Description = "Stops Recall from saving pictures of your screen",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.RecallSnapshots.Apply,
+                    Revert = TweakLibrary.RecallSnapshots.Revert,
+                    Detect = TweakLibrary.RecallSnapshots.GetState,
+                    RegistryValues = TweakLibrary.RecallSnapshots,
+                    NeedsRestart = true,
+                },
+                new()
+                {
                     Id = "localaccount",
                     Name = "Local Account Setup",
                     Description = "Helps you create a local account",
@@ -128,6 +162,91 @@ public static class ScriptCatalog
                     Detect = TweakLibrary.StickyKeysHotkey.GetState,
                     RegistryValues = TweakLibrary.StickyKeysHotkey,
                 },
+                new()
+                {
+                    Id = "darkmode",
+                    Name = "Dark Mode",
+                    Description = "Makes Windows and apps dark",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.DarkMode.Apply,
+                    Revert = TweakLibrary.DarkMode.Revert,
+                    Detect = TweakLibrary.DarkMode.GetState,
+                    RegistryValues = TweakLibrary.DarkMode,
+                },
+            },
+        },
+        new()
+        {
+            Name = "File Explorer & Taskbar",
+            Scripts = new List<ScriptDefinition>
+            {
+                new()
+                {
+                    Id = "fileext",
+                    Name = "Show File Extensions",
+                    Description = "Shows endings such as .txt and .exe in file names",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.FileExtensions.Apply,
+                    Revert = TweakLibrary.FileExtensions.Revert,
+                    Detect = TweakLibrary.FileExtensions.GetState,
+                    RegistryValues = TweakLibrary.FileExtensions,
+                },
+                new()
+                {
+                    Id = "hiddenfiles",
+                    Name = "Show Hidden Files",
+                    Description = "Shows hidden files and folders in File Explorer",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.HiddenFiles.Apply,
+                    Revert = TweakLibrary.HiddenFiles.Revert,
+                    Detect = TweakLibrary.HiddenFiles.GetState,
+                    RegistryValues = TweakLibrary.HiddenFiles,
+                },
+                new()
+                {
+                    Id = "thispc",
+                    Name = "Open Explorer to This PC",
+                    Description = "File Explorer starts with your drives, not Home",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.OpenToThisPc.Apply,
+                    Revert = TweakLibrary.OpenToThisPc.Revert,
+                    Detect = TweakLibrary.OpenToThisPc.GetState,
+                    RegistryValues = TweakLibrary.OpenToThisPc,
+                },
+                new()
+                {
+                    Id = "taskbarleft",
+                    Name = "Left-Aligned Taskbar",
+                    Description = "Moves the Start button to the left (Win11)",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.TaskbarLeft.Apply,
+                    Revert = TweakLibrary.TaskbarLeft.Revert,
+                    Detect = TweakLibrary.TaskbarLeft.GetState,
+                    RegistryValues = TweakLibrary.TaskbarLeft,
+                },
+                new()
+                {
+                    Id = "clockseconds",
+                    Name = "Seconds in the Clock",
+                    Description = "Shows seconds in the taskbar clock",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.ClockSeconds.Apply,
+                    Revert = TweakLibrary.ClockSeconds.Revert,
+                    Detect = TweakLibrary.ClockSeconds.GetState,
+                    RegistryValues = TweakLibrary.ClockSeconds,
+                },
+                new()
+                {
+                    Id = "widgets",
+                    Name = "Remove Widgets",
+                    Description = "Removes the Widgets board and its taskbar button",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.Widgets.Apply,
+                    Revert = TweakLibrary.Widgets.Revert,
+                    Detect = TweakLibrary.Widgets.GetState,
+                    RegistryValues = TweakLibrary.Widgets,
+                    NeedsRestart = true,
+                },
             },
         },
         new()
@@ -201,6 +320,40 @@ public static class ScriptCatalog
                     Apply = MicrophoneVolume.Apply,
                     Revert = MicrophoneVolume.Revert,
                     DocsAnchor = "micvolume",
+                },
+                new()
+                {
+                    Id = "gamerecording",
+                    Name = "Disable Game Recording",
+                    Description = "Stops Game Bar from recording in the background",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.GameRecording.Apply,
+                    Revert = TweakLibrary.GameRecording.Revert,
+                    Detect = TweakLibrary.GameRecording.GetState,
+                    RegistryValues = TweakLibrary.GameRecording,
+                },
+                new()
+                {
+                    Id = "faststartup",
+                    Name = "Disable Fast Startup",
+                    Description = "Shuts the PC down fully, useful for dual boot",
+                    Tag = ScriptTag.Moderate,
+                    Apply = TweakLibrary.FastStartup.Apply,
+                    Revert = TweakLibrary.FastStartup.Revert,
+                    Detect = TweakLibrary.FastStartup.GetState,
+                    RegistryValues = TweakLibrary.FastStartup,
+                },
+                new()
+                {
+                    Id = "longpaths",
+                    Name = "Enable Long Paths",
+                    Description = "Allows file paths longer than 260 characters",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.LongPaths.Apply,
+                    Revert = TweakLibrary.LongPaths.Revert,
+                    Detect = TweakLibrary.LongPaths.GetState,
+                    RegistryValues = TweakLibrary.LongPaths,
+                    NeedsRestart = true,
                 },
             },
         },

@@ -61,7 +61,7 @@ public sealed class TweakDetailsTests : IDisposable
     {
         var tweaks = ScriptCatalog.Categories.SelectMany(c => c.Scripts)
             .Where(s => s.RegistryValues is not null).Select(s => s.RegistryValues!).ToList();
-        Assert.Equal(10, tweaks.Count);
+        Assert.Equal(23, tweaks.Count);
         foreach (var tweak in tweaks)
         {
             var before = tweak.Describe(_registry, _originals);
