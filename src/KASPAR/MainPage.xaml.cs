@@ -491,7 +491,7 @@ public sealed partial class MainPage : Page
 
             if (result.Success)
             {
-                dialog.AddLog($"  {s.Name} - completed{RestartHint(s)}", RunProgressDialog.LineStyle.Ok);
+                dialog.AddLog($"  {s.Name} - completed{Hint(s, result)}", RunProgressDialog.LineStyle.Ok);
                 completed.Add(s);
                 succeeded++;
             }
@@ -533,7 +533,9 @@ public sealed partial class MainPage : Page
     private async void Undo_Click(object sender, RoutedEventArgs e) =>
         await _actions.RunAsync("undo", () => RevertAsync(_undo));
 
-    private static string RestartHint(ScriptDefinition s) => s.NeedsRestart ? ", restart the PC to see the change" : "";
+    /// <summary>What is left to do before the user sees the change.</summary>
+    private static string Hint(ScriptDefinition s, ScriptResult result) =>
+        (s.NeedsRestart ? ", restart the PC to see the change" : "") + (result.Note is { } note ? $". {note}" : "");
 
     /// <summary>Opens the restart bar if one of these tweaks needs it. The user can close it and go on.</summary>
     private void RemindToRestart(IEnumerable<ScriptDefinition> changed)
@@ -617,7 +619,7 @@ public sealed partial class MainPage : Page
                 _history.Add(s.Name, "Revert", result);
                 if (result.Success)
                 {
-                    dialog.AddLog($"  {s.Name} - reverted{RestartHint(s)}", RunProgressDialog.LineStyle.Ok);
+                    dialog.AddLog($"  {s.Name} - reverted{Hint(s, result)}", RunProgressDialog.LineStyle.Ok);
                     reverted.Add(s);
                     succeeded++;
                 }

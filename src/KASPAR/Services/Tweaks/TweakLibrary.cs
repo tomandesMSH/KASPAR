@@ -156,7 +156,7 @@ internal static class TweakLibrary
         // Windows may not let another account change the session. The page says so already, and the setting is saved.
         if (SignedInUser.Other is null)
         {
-            throw new InvalidOperationException("The setting was saved, but takes effect only after you sign out and in again.");
+            throw new NotVisibleYetException("It takes effect after you sign out and in again.");
         }
     }
 
@@ -320,7 +320,7 @@ internal static class TweakLibrary
         {
             if (kill is not null && !kill.WaitForExit(15_000))
             {
-                throw new TimeoutException("Timed out while restarting Explorer.");
+                throw new NotVisibleYetException("Explorer did not close in time. Sign out and in again to see the change.");
             }
         }
 
@@ -338,7 +338,7 @@ internal static class TweakLibrary
         if (SignedInUser.Other is not null)
         {
             // Started from here it would run as the other account, with that account's desktop and files.
-            throw new InvalidOperationException("Explorer did not come back by itself. Press Ctrl+Alt+Del, sign out and sign in again.");
+            throw new NotVisibleYetException("Explorer did not come back by itself. Press Ctrl+Alt+Del, sign out and sign in again.");
         }
         using var _ = Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
     }

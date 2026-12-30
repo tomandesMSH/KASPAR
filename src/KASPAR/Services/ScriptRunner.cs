@@ -1,4 +1,5 @@
 using KASPAR.Models;
+using KASPAR.Services.Tweaks;
 
 namespace KASPAR.Services;
 
@@ -11,6 +12,10 @@ public static class ScriptRunner
         {
             tweak();
             return new ScriptResult(true, "Completed.");
+        }
+        catch (NotVisibleYetException ex)
+        {
+            return new ScriptResult(true, ex.Message, ex.Message);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
         {
