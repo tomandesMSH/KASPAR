@@ -184,7 +184,7 @@ public static class ScriptCatalog
                 {
                     Id = "fileext",
                     Name = "Show File Extensions",
-                    Description = "Shows endings such as .txt and .exe in file names",
+                    Description = "Shows .txt, .exe and the like in file names",
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.FileExtensions.Apply,
                     Revert = TweakLibrary.FileExtensions.Revert,

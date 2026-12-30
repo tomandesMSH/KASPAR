@@ -36,7 +36,7 @@
                     </Grid.ColumnDefinitions>
                     <CheckBox Grid.Column="0" IsChecked="{x:Bind IsSelected, Mode=OneWay}" IsHitTestVisible="False" MinWidth="0" VerticalAlignment="Top"
                               Tag="{x:Bind}" Click="CardCheckBox_Click" AutomationProperties.Name="{x:Bind Name}" />
-                    <StackPanel Grid.Column="1" Spacing="4">
+                    <StackPanel Grid.Column="1" Spacing="4" ToolTipService.ToolTip="{x:Bind Description}">
                         <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="15" Foreground="#E8E8F0" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Description}" FontSize="11" Foreground="#5A5A6A" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                     </StackPanel>

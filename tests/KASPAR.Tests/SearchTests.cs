@@ -13,6 +13,7 @@ public class SearchTests
     [Theory]
     [InlineData("copilot", "askcopilotdisable")]
     [InlineData("  MENU   start ", "startads")] // any order, any case
+    [InlineData("end task", "endtask")]
     [InlineData("AllowTelemetry", "disableadid")] // name of a registry value
     [InlineData("shell sticky", "stickykeys")] // category and name
     [InlineData("nothing like this", null)]
