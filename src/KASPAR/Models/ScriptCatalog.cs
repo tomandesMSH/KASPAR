@@ -138,6 +138,26 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "windowsupdates",
+                    Name = "Windows Updates",
+                    Description = "Pauses updates or keeps your version of Windows",
+                    Tag = ScriptTag.Moderate,
+                    Interactive = true,
+                    Dialog = WindowsUpdatesDialog.ShowAsync,
+                },
+                new()
+                {
+                    Id = "driverupdates",
+                    Name = "No Driver Updates",
+                    Description = "Windows Update no longer replaces your drivers",
+                    Tag = ScriptTag.Moderate,
+                    Apply = TweakLibrary.DriverUpdates.Apply,
+                    Revert = TweakLibrary.DriverUpdates.Revert,
+                    Detect = TweakLibrary.DriverUpdates.GetState,
+                    RegistryValues = TweakLibrary.DriverUpdates,
+                },
+                new()
+                {
                     Id = "updatesharing",
                     Name = "Don't Share Updates",
                     Description = "Stops sending downloaded updates to other PCs",

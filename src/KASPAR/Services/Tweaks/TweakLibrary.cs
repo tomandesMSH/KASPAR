@@ -72,6 +72,10 @@ internal static class TweakLibrary
     public static readonly RegistryTweak UpdateSharing = new(
         RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 0, null));
 
+    /// <summary>The policy "Do not include drivers with Windows Updates".</summary>
+    public static readonly RegistryTweak DriverUpdates = new(
+        RegValue.Dword(HKLM, WindowsUpdates.PolicyPath, "ExcludeWUDriversInQualityUpdate", 1, null));
+
     /// <summary>"Notify me when a restart is required" in the advanced options of Windows Update.</summary>
     public static readonly RegistryTweak RestartNotice = new(
         RegValue.Dword(HKLM, @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "RestartNotificationsAllowed2", 1, null));
