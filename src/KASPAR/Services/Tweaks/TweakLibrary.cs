@@ -17,6 +17,7 @@ internal static class TweakLibrary
     private const string ExplorerAdvanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private const string MouseKey = @"Control Panel\Mouse";
+    private const string DesktopKey = @"Control Panel\Desktop";
     private const string ClassicMenuClsid = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 
     public static readonly RegistryTweak AdvertisementId = new(
@@ -58,6 +59,23 @@ internal static class TweakLibrary
         RegValue.Dword(HKCU, @"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, null),
         RegValue.Dword(HKCU, ContentDeliveryManager, "SubscribedContent-338389Enabled", 0, 1));
 
+    /// <summary>Without it Windows adds promoted apps to Start by itself, mostly on a new account.</summary>
+    public static readonly RegistryTweak SuggestedApps = new(
+        RegValue.Dword(HKCU, ContentDeliveryManager, "SilentInstalledAppsEnabled", 0, 1));
+
+    /// <summary>Policies, because Edge keeps its own settings in a protected file. Edge then says that it is managed.</summary>
+    public static readonly RegistryTweak EdgeBackground = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", 0, null),
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", 0, null));
+
+    /// <summary>0 downloads updates from Microsoft only, without other PCs on the network or the internet.</summary>
+    public static readonly RegistryTweak UpdateSharing = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 0, null));
+
+    /// <summary>"Notify me when a restart is required" in the advanced options of Windows Update.</summary>
+    public static readonly RegistryTweak RestartNotice = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "RestartNotificationsAllowed2", 1, null));
+
     public static readonly RegistryTweak RecallSnapshots = new(
         RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1, null));
 
@@ -77,6 +95,13 @@ internal static class TweakLibrary
     /// <summary>3 is "do not show tabs"; without the value Windows mixes recent Edge tabs in.</summary>
     public static readonly RegistryTweak AltTabWindowsOnly = new(
         RegValue.Dword(HKCU, ExplorerAdvanced, "MultiTaskingAltTabFilter", 3, null));
+
+    /// <summary>Milliseconds a menu waits before it opens a submenu; not 0, so the pointer can still cross other entries.</summary>
+    public static readonly RegistryTweak FasterMenus = new(
+        RegValue.Str(HKCU, DesktopKey, "MenuShowDelay", "100", "400")) { Notify = RefreshMenuDelay };
+
+    public static readonly RegistryTweak ClipboardHistory = new(
+        RegValue.Dword(HKCU, @"Software\Microsoft\Clipboard", "EnableClipboardHistory", 1, null));
 
     public static readonly RegistryTweak FileExtensions = new(
         RegValue.Dword(HKCU, ExplorerAdvanced, "HideFileExt", 0, 1)) { Notify = RefreshExplorer };
@@ -145,7 +170,23 @@ internal static class TweakLibrary
     }
 
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
-    private static extern bool SystemParametersInfo(uint action, uint param, int[] values, uint winIni);
+    private static extern bool SystemParametersInfo(uint action, uint param, int[]? values, uint winIni);
+
+    /// <summary>Hands the saved delay to the running session, for the same reason as <see cref="RefreshMouse"/>.</summary>
+    private static void RefreshMenuDelay()
+    {
+        if (AdminService.OtherSignedInUser() is not null)
+        {
+            return;
+        }
+
+        const uint setMenuShowDelay = 0x006B; // SPI_SETMENUSHOWDELAY
+        var saved = new SystemRegistryReader().ReadValue(HKCU, DesktopKey, "MenuShowDelay") as string;
+        if (!SystemParametersInfo(setMenuShowDelay, uint.TryParse(saved, out var delay) ? delay : 400, null, 0))
+        {
+            throw new InvalidOperationException("The setting was saved, but takes effect only after you sign out and in again.");
+        }
+    }
 
     private static void RefreshTaskbar() => BroadcastSettingChange("TraySettings");
 

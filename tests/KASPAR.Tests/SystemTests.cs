@@ -111,6 +111,14 @@ public sealed class SystemTests : IDisposable
     }
 
     [SystemFact]
+    public async Task Installed_apps_can_be_listed()
+    {
+        var apps = await AppPackages.ListAsync();
+        Assert.All(apps, a => Assert.False(string.IsNullOrWhiteSpace(a.Name)));
+        Assert.DoesNotContain(apps, a => a.IsSystem || a.Id == "Microsoft.WindowsStore");
+    }
+
+    [SystemFact]
     public void Shutdown_flyout_mode_can_be_read_back()
     {
         var before = ShutdownFlyout.Current();

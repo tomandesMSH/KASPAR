@@ -99,6 +99,67 @@ public static class ScriptCatalog
         },
         new()
         {
+            Name = "Apps & Updates",
+            Scripts = new List<ScriptDefinition>
+            {
+                new()
+                {
+                    Id = "uninstallapps",
+                    Name = "Uninstall Apps",
+                    Description = "Removes apps that came with Windows or from the Store",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = UninstallAppsDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
+                    Id = "suggestedapps",
+                    Name = "No Suggested App Installs",
+                    Description = "Stops Windows from installing promoted apps by itself",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.SuggestedApps.Apply,
+                    Revert = TweakLibrary.SuggestedApps.Revert,
+                    Detect = TweakLibrary.SuggestedApps.GetState,
+                    RegistryValues = TweakLibrary.SuggestedApps,
+                },
+                new()
+                {
+                    Id = "edgebackground",
+                    Name = "Stop Edge in Background",
+                    Description = "Edge no longer starts early or stays running when closed",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.EdgeBackground.Apply,
+                    Revert = TweakLibrary.EdgeBackground.Revert,
+                    Detect = TweakLibrary.EdgeBackground.GetState,
+                    RegistryValues = TweakLibrary.EdgeBackground,
+                    NeedsRestart = true,
+                },
+                new()
+                {
+                    Id = "updatesharing",
+                    Name = "Don't Share Updates",
+                    Description = "Stops sending downloaded updates to other PCs",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.UpdateSharing.Apply,
+                    Revert = TweakLibrary.UpdateSharing.Revert,
+                    Detect = TweakLibrary.UpdateSharing.GetState,
+                    RegistryValues = TweakLibrary.UpdateSharing,
+                },
+                new()
+                {
+                    Id = "restartnotice",
+                    Name = "Restart Notifications",
+                    Description = "Windows tells you when an update needs a restart",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.RestartNotice.Apply,
+                    Revert = TweakLibrary.RestartNotice.Revert,
+                    Detect = TweakLibrary.RestartNotice.GetState,
+                    RegistryValues = TweakLibrary.RestartNotice,
+                },
+            },
+        },
+        new()
+        {
             Name = "UI & Shell Tweaks",
             Scripts = new List<ScriptDefinition>
             {
@@ -194,6 +255,29 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.AltTabWindowsOnly.Revert,
                     Detect = TweakLibrary.AltTabWindowsOnly.GetState,
                     RegistryValues = TweakLibrary.AltTabWindowsOnly,
+                },
+                new()
+                {
+                    Id = "fastermenus",
+                    Name = "Faster Menus",
+                    Description = "Submenus open almost without a delay",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.FasterMenus.Apply,
+                    Revert = TweakLibrary.FasterMenus.Revert,
+                    Detect = TweakLibrary.FasterMenus.GetState,
+                    RegistryValues = TweakLibrary.FasterMenus,
+                },
+                new()
+                {
+                    Id = "clipboardhistory",
+                    Name = "Clipboard History",
+                    Description = "Win+V shows the last things you copied",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.ClipboardHistory.Apply,
+                    Revert = TweakLibrary.ClipboardHistory.Revert,
+                    Detect = TweakLibrary.ClipboardHistory.GetState,
+                    RegistryValues = TweakLibrary.ClipboardHistory,
+                    NeedsRestart = true,
                 },
             },
         },
