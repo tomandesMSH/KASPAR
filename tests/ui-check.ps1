@@ -52,12 +52,34 @@ function Get-OnCount {
     if ($summary) { [int] $summary.Current.Name.Split(' ')[0] } else { -1 }
 }
 
-function Click-Button([string] $name, [string] $type = 'Button') {
+function Click-Button([string] $name, [string] $type = 'Button', [int] $seconds = 30) {
     $button = Wait-For "$type '$name'" {
         Find-Named $name | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.$type" } | Select-Object -First 1
-    }
+    } $seconds
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
+
+# UI Automation for .NET cannot open a right-click menu, so this uses the real mouse.
+Add-Type -Namespace Native -Name Mouse -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, System.IntPtr extra);
+'@
+function RightClick-Text([string] $name) {
+    $text = Wait-For "text '$name'" {
+        Find-Named $name | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' } | Select-Object -First 1
+    }
+    $area = $text.Current.BoundingRectangle
+    [Native.Mouse]::SetCursorPos($area.X + $area.Width / 2, $area.Y + $area.Height / 2) | Out-Null
+    [Native.Mouse]::mouse_event(0x0008, 0, 0, 0, 0) # right button down
+    [Native.Mouse]::mouse_event(0x0010, 0, 0, 0, 0) # right button up
+}
+
+# Files for the Free Up Space tool: an old one it has to delete and a new one it has to keep.
+$oldFile = Join-Path $env:LOCALAPPDATA 'Temp\kaspar-ui-check-old.tmp'
+$newFile = Join-Path $env:LOCALAPPDATA 'Temp\kaspar-ui-check-new.tmp'
+foreach ($file in $oldFile, $newFile) { [IO.File]::WriteAllBytes($file, [byte[]]::new(3MB)) }
+[IO.File]::SetCreationTime($oldFile, (Get-Date).AddDays(-3))
+[IO.File]::SetLastWriteTime($oldFile, (Get-Date).AddDays(-3))
 
 # A program for the Startup Apps tool to find. The machine is thrown away afterwards.
 $startupName = 'KASPAR UI check'
@@ -73,7 +95,7 @@ $window = Wait-For 'main window' {
 foreach ($asset in 'kasparlogo.png', 'AppIcon.ico') {
     if (-not (Test-Path (Join-Path (Split-Path $App) "Assets/$asset"))) { throw "$asset is missing in the published app." }
 }
-Wait-For 'summary of enabled tweaks' { Find-Named '* of 23 tweaks on' } | Out-Null
+Wait-For 'summary of enabled tweaks' { Find-Named '* of 29 tweaks on' } | Out-Null
 $onAtStart = Get-OnCount
 Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
 Save-Screenshot '1-start'
@@ -167,6 +189,41 @@ Click-Button 'Run'
 Click-Button 'Done - Close'
 Wait-For 'the restart bar' { Find-Named 'Restart the PC to finish' } | Out-Null
 Save-Screenshot '11-restart-bar'
+
+Click-Button 'This PC'
+Wait-For 'the processor in This PC' { Find-Named 'Processor' } | Out-Null
+Save-Screenshot '12-this-pc'
+Click-Button 'Copy'
+Wait-For 'confirmation of the copy' { Find-Named 'Copied' } | Out-Null
+$copied = Get-Clipboard -Raw
+if ($copied -notlike '*Tweaks on: *Disable Recall Snapshots*') { throw "Not the expected text on the clipboard: $copied" }
+$close = Wait-For 'close button of This PC' {
+    Find-Named 'Close' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
+}
+$close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
+Click-Button 'Go to System & Performance'
+Click-Button 'Open Free Up Space'
+Wait-For 'the size of everything that is ticked' { Find-Named 'Delete * ?B' } 120 | Out-Null
+Save-Screenshot '13-free-up-space'
+Click-Button 'Delete * ?B'
+Click-Button 'Done - Close' -seconds 120
+Wait-For 'the freed space in the status line' { Find-Named 'Free Up Space: freed *' } | Out-Null
+if (Test-Path $oldFile) { throw 'The old temporary file is still there.' }
+if (-not (Test-Path $newFile)) { throw 'The new temporary file is gone too.' }
+
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('seconds')
+$onBefore = [int] (Wait-For 'summary before the right-click menu' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
+RightClick-Text 'Seconds in the Clock'
+Wait-For 'the right-click menu' { Find-Named 'Turn on now' } | Out-Null
+Save-Screenshot '14-right-click-menu'
+Click-Button 'Turn on now' 'MenuItem'
+Click-Button 'Done - Close'
+Wait-For 'summary counts the tweak from the menu' { (Get-OnCount) -eq $onBefore + 1 } | Out-Null
+RightClick-Text 'Seconds in the Clock'
+Click-Button 'Turn off now' 'MenuItem'
+Click-Button 'Done - Close'
+Wait-For 'summary without the tweak from the menu' { (Get-OnCount) -eq $onBefore } | Out-Null
 
 if ($process.HasExited) { throw "KASPAR.exe exited with code $($process.ExitCode)" }
 Stop-Process -Id $process.Id
