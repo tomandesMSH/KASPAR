@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>46 tweaks, nothing hidden</h2>
+        <h2>48 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -726,6 +726,11 @@ const CATALOG = [
       name: "Stop Edge in the background", desc: "Edge no longer loads at sign-in or keeps running after you close it. Edge will say that it is managed. Needs a restart.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Edge", "StartupBoostEnabled", DW, "0", "deleted"),
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Edge", "BackgroundModeEnabled", DW, "0", "deleted") ] },
+    { id: "windowsupdates", app: "Windows Updates", appDesc: "Pauses updates or keeps your version of Windows", interactive: true,
+      name: "Windows updates", desc: "Pauses updates for one week up to three months, resumes them, or keeps Windows on its current yearly version.", tag: "Moderate", docs: null, note: "While updates are paused you get no security fixes either. The pause uses the same values as Settings, where the longest one is five weeks, so Windows may shorten a longer pause. Staying on a version is a policy made for Windows Pro; Windows Home may ignore it." },
+    { id: "driverupdates", app: "No Driver Updates", appDesc: "Windows Update no longer replaces your drivers",
+      name: "No driver updates", desc: "Windows Update leaves out drivers, so it does not replace the ones you installed. A policy made for Windows Pro; Windows Home may ignore it.", tag: "Moderate", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", DW, "1", "deleted") ] },
     { id: "updatesharing", app: "Don't Share Updates", appDesc: "Stops sending downloaded updates to other PCs",
       name: "Don't share updates", desc: "Windows gets updates from Microsoft only, and no longer sends them on to other PCs over your connection.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "DODownloadMode", DW, "0", "deleted") ] },
