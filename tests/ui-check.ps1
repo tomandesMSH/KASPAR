@@ -92,6 +92,12 @@ $currentVersion = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
 if (-not (Test-Path "$currentVersion\Run")) { New-Item "$currentVersion\Run" -Force | Out-Null }
 Set-ItemProperty "$currentVersion\Run" $startupName '"C:\Windows\System32\notepad.exe"'
 
+# A command for the Right-Click Menu Items tool.
+$menuName = 'KASPAR UI check menu'
+$menuKey = 'HKCU:\Software\Classes\Directory\shell\KasparUiCheck'
+New-Item "$menuKey\command" -Force -Value '"C:\Windows\System32\notepad.exe" "%1"' | Out-Null
+Set-ItemProperty $menuKey 'MUIVerb' 'KASPAR UI &check menu'
+
 # An app for the Uninstall Apps tool. Windows accepts it as a plain folder once unsigned apps are allowed.
 $appName = 'KASPAR UI check app'
 $appFolder = Join-Path $env:LOCALAPPDATA 'kaspar-ui-check-app'
@@ -235,6 +241,22 @@ Click-Button 'Save'
 Wait-For 'result in the status line' { Find-Named "Startup Apps: turned off $startupName" } | Out-Null
 $state = (Get-ItemProperty "$currentVersion\Explorer\StartupApproved\Run").$startupName
 if ($state[0] -ne 3) { throw "The startup program is not turned off: $state" }
+
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('right-click menu items')
+foreach ($expected in 'hidden', 'shown') {
+    Click-Button 'Open Right-Click Menu Items'
+    $switch = Wait-For 'switch of the menu entry' {
+        Find-Named "$menuName*" |
+            Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+    }
+    $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Seconds 1
+    Save-Screenshot "23-right-click-menu-items-$expected"
+    Click-Button 'Save'
+    Wait-For "'$expected' in the status line" { Find-Named "Right-Click Menu Items: $expected $menuName" } | Out-Null
+    $isHidden = (Get-Item $menuKey).GetValueNames() -contains 'LegacyDisable'
+    if ($isHidden -ne ($expected -eq 'hidden')) { throw "The menu entry is not $expected." }
+}
 
 # From a search without a match, so the click also has to end the search.
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('no such tweak')
