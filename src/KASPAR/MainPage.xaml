@@ -43,7 +43,7 @@
                     <StackPanel Grid.Column="2" Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                             <Button Width="22" Height="20" Padding="0" Background="Transparent" BorderThickness="0"
-                                    Tag="{x:Bind}" Click="ScriptDetails_Click" Tapped="ScriptDetails_Tapped"
+                                    Tag="{x:Bind}" Click="ScriptDetails_Click" Tapped="CardButton_Tapped"
                                     AutomationProperties.Name="{x:Bind DetailsLabel}" ToolTipService.ToolTip="What this changes">
                                 <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="#8A8A9A" />
                             </Button>
@@ -51,7 +51,9 @@
                                 <TextBlock Text="{x:Bind TagLabel}" FontSize="9" Foreground="Black" />
                             </Border>
                         </StackPanel>
-                        <TextBlock Text="{x:Bind StateLabel, Mode=OneWay}" Foreground="{x:Bind StateBrush, Mode=OneWay}"
+                        <Button Content="Open" FontSize="12" Padding="12,3" HorizontalAlignment="Right" Visibility="{x:Bind IsTool}"
+                                Tag="{x:Bind}" Click="OpenTool_Click" Tapped="CardButton_Tapped" AutomationProperties.Name="{x:Bind OpenLabel}" />
+                        <TextBlock Text="{x:Bind StateLabel, Mode=OneWay}" Foreground="{x:Bind StateBrush, Mode=OneWay}" Visibility="{x:Bind HasState}"
                                    ToolTipService.ToolTip="{x:Bind StateHint, Mode=OneWay}"
                                    FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
                     </StackPanel>
@@ -77,6 +79,22 @@
                 </ItemsRepeater>
             </Expander>
         </DataTemplate>
+
+        <DataTemplate x:Key="CategoryNavTemplate" x:DataType="models:CategoryViewModel">
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="24,5,10,5"
+                    Background="Transparent" BorderThickness="0"
+                    Tag="{x:Bind}" Click="CategoryNav_Click" AutomationProperties.Name="{x:Bind GoToLabel}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Name}" FontSize="12" Foreground="#8A8A9A" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ShortOnSummary, Mode=OneWay}" FontSize="11" Foreground="#5A5A6A" VerticalAlignment="Center"
+                               ToolTipService.ToolTip="Tweaks that are on" />
+                </Grid>
+            </Button>
+        </DataTemplate>
     </Page.Resources>
 
     <Grid>
@@ -98,22 +116,25 @@
                 <TextBlock Text="TAKE CONTROL." FontSize="10" Foreground="#5A5A6A" Margin="0,8,0,0" CharacterSpacing="100" />
             </StackPanel>
 
-            <StackPanel Grid.Row="1" Padding="12,16" Spacing="4">
-                <Button Content="Scripts" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="#1F3A40" Foreground="#04A2CC" BorderThickness="0" IsHitTestVisible="False" />
-                <Button Content="History" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="HistoryNav_Click" />
-                <Button Content="About KASPAR" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="AboutNav_Click" />
-                <Button Content="Documentation" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="DocsNav_Click" />
-                <Button Content="GitHub" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="GitHubNav_Click" />
-                <Button Content="Report a bug" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="BugNav_Click" />
-                <Button Content="Suggestions" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                        Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="SuggestionsNav_Click" />
-            </StackPanel>
+            <ScrollViewer Grid.Row="1">
+                <StackPanel Padding="12,16" Spacing="4">
+                    <Button Content="Scripts" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="#1F3A40" Foreground="#04A2CC" BorderThickness="0" IsHitTestVisible="False" />
+                    <ItemsControl x:Name="CategoryNav" ItemTemplate="{StaticResource CategoryNavTemplate}" Margin="0,0,0,6" />
+                    <Button Content="History" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="HistoryNav_Click" />
+                    <Button Content="About KASPAR" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="AboutNav_Click" />
+                    <Button Content="Documentation" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="DocsNav_Click" />
+                    <Button Content="GitHub" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="GitHubNav_Click" />
+                    <Button Content="Report a bug" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="BugNav_Click" />
+                    <Button Content="Suggestions" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" Foreground="#5A5A6A" BorderThickness="0" Click="SuggestionsNav_Click" />
+                </StackPanel>
+            </ScrollViewer>
 
             <TextBlock Grid.Row="2" Text="Tomáš Vaněk - Kaspar" FontSize="10" Foreground="#5A5A6A" Padding="16" />
         </Grid>
@@ -146,6 +167,11 @@
                             </StackPanel>
                         </StackPanel>
                     </InfoBar.Content>
+                </InfoBar>
+                <InfoBar x:Name="RestartBar" Severity="Informational" IsOpen="False" Title="Restart the PC to finish">
+                    <InfoBar.ActionButton>
+                        <Button Content="Restart..." Click="RestartPc_Click" />
+                    </InfoBar.ActionButton>
                 </InfoBar>
             </StackPanel>
 

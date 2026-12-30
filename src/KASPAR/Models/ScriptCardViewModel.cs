@@ -63,6 +63,11 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
         _ => "The state of this tweak cannot be determined reliably.",
     };
 
+    /// <summary>Tools open a dialog of their own and are never on or off, so their card has a button instead of a state.</summary>
+    public bool IsTool => Definition.Interactive;
+    public bool HasState => !IsTool;
+    public string OpenLabel => $"Open {Name}";
+
     public string DetailsLabel => $"What {Name} changes";
 
     /// <summary>True if every word occurs in the card's text, its category or the names of its registry values.</summary>

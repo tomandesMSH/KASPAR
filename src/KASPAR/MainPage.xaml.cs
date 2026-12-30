@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using KASPAR.Dialogs;
 using KASPAR.Models;
 using KASPAR.Services;
@@ -23,6 +24,8 @@ public sealed partial class MainPage : Page
     private IReadOnlyList<RevertedTweak> _reverted = [];
     /// <summary>The categories that were open before a search opened all of them; null while there is no search.</summary>
     private List<CategoryViewModel>? _openBeforeSearch;
+    /// <summary>Names of the tweaks changed since KASPAR started that Windows picks up only after a restart.</summary>
+    private readonly SortedSet<string> _waitingForRestart = [];
 
     public MainPage()
     {
@@ -46,6 +49,7 @@ public sealed partial class MainPage : Page
         UpdateRevertedBar();
         RevertedBar.IsOpen = _reverted.Count > 0;
         CategoriesList.ItemsSource = _categories;
+        CategoryNav.ItemsSource = _categories;
 
         Loaded += MainPage_Loaded;
     }
@@ -134,14 +138,45 @@ public sealed partial class MainPage : Page
                 category.IsExpanded = true;
             }
         }
-        else if (_openBeforeSearch is not null)
+        else
         {
-            foreach (var category in _categories)
-            {
-                category.IsExpanded = _openBeforeSearch.Contains(category) || OnlyOnToggle.IsChecked == true;
-            }
-            _openBeforeSearch = null;
+            RestoreOpenBeforeSearch();
         }
+    }
+
+    private void RestoreOpenBeforeSearch()
+    {
+        if (_openBeforeSearch is null)
+        {
+            return;
+        }
+        foreach (var category in _categories)
+        {
+            category.IsExpanded = _openBeforeSearch.Contains(category) || OnlyOnToggle.IsChecked == true;
+        }
+        _openBeforeSearch = null;
+    }
+
+    /// <summary>Opens a category and scrolls to it. A filter that hides the whole category is turned off.</summary>
+    private void CategoryNav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: CategoryViewModel category })
+        {
+            return;
+        }
+
+        if (!category.HasVisibleScripts)
+        {
+            OnlyOnToggle.IsChecked = false;
+            SearchBox.Text = "";
+            // Now and not in Search_TextChanged, which comes later and would close the category again.
+            RestoreOpenBeforeSearch();
+            ApplyFilter();
+        }
+        category.IsExpanded = true;
+        CategoriesList.UpdateLayout();
+        (CategoriesList.ContainerFromItem(category) as FrameworkElement)?.StartBringIntoView(
+            new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = true });
     }
 
     private void SearchAccelerator_Invoked(
@@ -410,6 +445,7 @@ public sealed partial class MainPage : Page
         dialog.Finish();
 
         RefreshStates();
+        RemindToRestart(completed);
         // Only tweaks confirmed as On are remembered; the rest could never be told apart from a revert by Windows.
         var turnedOn = completed.Where(s => s.GetState(_registry) == TweakState.On).Select(s => s.Id);
         var warning = UpdateApplied(() => _applied.Add(turnedOn, WindowsBuild.Current(_registry)));
@@ -417,6 +453,51 @@ public sealed partial class MainPage : Page
     }
 
     private static string RestartHint(ScriptDefinition s) => s.NeedsRestart ? ", restart the PC to see the change" : "";
+
+    /// <summary>Opens the restart bar if one of these tweaks needs it. The user can close it and go on.</summary>
+    private void RemindToRestart(IEnumerable<ScriptDefinition> changed)
+    {
+        var names = changed.Where(s => s.NeedsRestart).Select(s => s.Name).ToList();
+        if (names.Count == 0)
+        {
+            return;
+        }
+        _waitingForRestart.UnionWith(names);
+        RestartBar.Message = $"Windows picks these changes up after a restart: {string.Join(", ", _waitingForRestart)}.";
+        RestartBar.IsOpen = true;
+    }
+
+    private async void RestartPc_Click(object sender, RoutedEventArgs e)
+    {
+        await WaitForOpenDialogAsync();
+        var confirm = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Restart the PC now?",
+            Content = "Save your work in other programs first.",
+            PrimaryButtonText = "Restart now",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await confirm.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        try
+        {
+            // No waiting time: with one, Windows closes programs by force and unsaved work is lost.
+            using var _ = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 0")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            StatusMessageText.Text = $"Could not restart the PC: {ex.Message}";
+        }
+    }
 
     private async void Revert_Click(object sender, RoutedEventArgs e) =>
         await RevertAsync(_allCards.Where(c => c.IsSelected && c.Definition.Revert is not null)
@@ -433,6 +514,7 @@ public sealed partial class MainPage : Page
         _ = dialog.ShowAsync();
 
         int succeeded = 0, failed = 0;
+        var reverted = new List<ScriptDefinition>();
         for (var i = 0; i < toRevert.Count; i++)
         {
             var s = toRevert[i];
@@ -453,6 +535,7 @@ public sealed partial class MainPage : Page
                 if (result.Success)
                 {
                     dialog.AddLog($"  {s.Name} - reverted{RestartHint(s)}", RunProgressDialog.LineStyle.Ok);
+                    reverted.Add(s);
                     succeeded++;
                 }
                 else
@@ -477,6 +560,7 @@ public sealed partial class MainPage : Page
         dialog.Finish();
 
         RefreshStates();
+        RemindToRestart(reverted);
         // Even a failed or timed-out revert means the user no longer wants the tweak, so stop watching it.
         var warning = UpdateApplied(() => _applied.Remove(toRevert.Select(s => s.Id)));
         StatusMessageText.Text = $"Last revert: {succeeded}/{toRevert.Count} scripts OK" + warning;
@@ -499,8 +583,17 @@ public sealed partial class MainPage : Page
 
     // ─── Details / history ──────────────────────────────────────────────────
 
-    /// <summary>A tap on the button would otherwise also reach the card and select it.</summary>
-    private void ScriptDetails_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => e.Handled = true;
+    /// <summary>A tap on a button would otherwise also reach the card and select it.</summary>
+    private void CardButton_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => e.Handled = true;
+
+    private async void OpenTool_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: ScriptCardViewModel card })
+        {
+            await WaitForOpenDialogAsync();
+            await RunAsync([card.Definition]);
+        }
+    }
 
     private async void ScriptDetails_Click(object sender, RoutedEventArgs e)
     {

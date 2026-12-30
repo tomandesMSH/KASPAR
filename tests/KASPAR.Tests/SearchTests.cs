@@ -59,5 +59,7 @@ public class SearchTests
 
         Assert.Equal("1 of 2 on", category.OnSummary);
         Assert.Contains(nameof(category.OnSummary), changed);
+        Assert.Equal("1/2", category.ShortOnSummary);
+        Assert.Contains(nameof(category.ShortOnSummary), changed);
     }
 }

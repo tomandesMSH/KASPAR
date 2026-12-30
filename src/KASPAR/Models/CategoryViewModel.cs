@@ -33,6 +33,9 @@ public sealed class CategoryViewModel : INotifyPropertyChanged
     /// <summary>Leaves out tools and one-off actions, which are never on or off.</summary>
     public int SwitchableCount => Scripts.Count(s => s.Definition.Detect is not null);
     public string OnSummary => $"{OnCount} of {SwitchableCount} on";
+    /// <summary>The same numbers for the narrow sidebar.</summary>
+    public string ShortOnSummary => $"{OnCount}/{SwitchableCount}";
+    public string GoToLabel => $"Go to {Name}";
 
     public void RefreshStates(IRegistryReader reader)
     {
@@ -41,6 +44,7 @@ public sealed class CategoryViewModel : INotifyPropertyChanged
             card.RefreshState(reader);
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OnSummary)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShortOnSummary)));
     }
 
     /// <summary>
