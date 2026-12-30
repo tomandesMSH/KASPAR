@@ -152,7 +152,7 @@ $window = Wait-For 'main window' {
 foreach ($asset in 'kasparlogo.png', 'AppIcon.ico') {
     if (-not (Test-Path (Join-Path (Split-Path $App) "Assets/$asset"))) { throw "$asset is missing in the published app." }
 }
-Wait-For 'summary of enabled tweaks' { Find-Named '* of 36 tweaks on' } | Out-Null
+Wait-For 'summary of enabled tweaks' { Find-Named '* of 48 tweaks on' } | Out-Null
 $onAtStart = Get-OnCount
 Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
 Save-Screenshot '1-start'
@@ -356,7 +356,8 @@ if ($appInstalled) {
 }
 
 # Pausing and resuming updates, then staying on this version of Windows and not.
-$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('windows updates')
+# The search finds only this card, or the page could scroll away from it.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('pauses updates')
 $updateSettings = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
 $updatePolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 function Select-Update([string] $name) {
@@ -395,6 +396,7 @@ foreach ($expected in 'Windows stays on *', 'Windows may move to a newer version
     if ($isLocked -ne ($expected -like '*stays*')) { throw "The policy for the version does not fit: $expected" }
 }
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+Start-Sleep -Seconds 1 # until all cards are back, or the page scrolls to where the next category was before
 
 # The servers of the build machine are automatic, so choosing Automatic at the end puts them back.
 function Select-Dns([string] $name) {
