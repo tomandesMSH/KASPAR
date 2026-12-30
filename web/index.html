@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>45 tweaks, nothing hidden</h2>
+        <h2>46 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -795,6 +795,8 @@ const CATALOG = [
     { id: "compactview", app: "Compact File Lists", appDesc: "Less space between files in File Explorer (Win11)",
       name: "Compact file lists", desc: "Puts files closer together in File Explorer on Windows 11, so more of them fit.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "UseCompactMode", DW, "1", "0") ] },
+    { id: "contextmenu", app: "Right-Click Menu Items", appDesc: "Hides entries that programs added to the menu", interactive: true,
+      name: "Right-click menu items", desc: "Lists what other programs added to the right-click menu of files, folders and the desktop, and hides or shows each one.", tag: "Safe", docs: null, note: "Nothing is deleted, so you can show an entry again at any time. Uses the Blocked list of Windows for your account, or LegacyDisable on a plain command. Entries of Windows itself and those for single file types are not listed." },
   ]},
   { app: "System & Performance", name: "System and performance", open: false, items: [
     { id: "powerplan", app: "Power Plan Manager", appDesc: "Switch to high-performance or battery saver anytime", interactive: true,
