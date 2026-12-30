@@ -152,7 +152,7 @@ $window = Wait-For 'main window' {
 foreach ($asset in 'kasparlogo.png', 'AppIcon.ico') {
     if (-not (Test-Path (Join-Path (Split-Path $App) "Assets/$asset"))) { throw "$asset is missing in the published app." }
 }
-Wait-For 'summary of enabled tweaks' { Find-Named '* of 35 tweaks on' } | Out-Null
+Wait-For 'summary of enabled tweaks' { Find-Named '* of 36 tweaks on' } | Out-Null
 $onAtStart = Get-OnCount
 Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
 Save-Screenshot '1-start'
@@ -354,6 +354,47 @@ if ($appInstalled) {
     }
     $cancel.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
+
+# Pausing and resuming updates, then staying on this version of Windows and not.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('windows updates')
+$updateSettings = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+$updatePolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+function Select-Update([string] $name) {
+    Click-Button 'Open Windows Updates'
+    $radio = Wait-For "choice '$name'" {
+        Find-Named $name |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.RadioButton' } | Select-Object -First 1
+    }
+    $radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+Select-Update 'Pause for 1 week'
+Start-Sleep -Seconds 1
+Save-Screenshot '24-windows-updates'
+Click-Button 'Apply'
+Wait-For 'the pause in the status line' { Find-Named 'Windows Updates: updates are paused until *' } | Out-Null
+$values = Get-ItemProperty $updateSettings
+$days = ([DateTimeOffset] $values.PauseUpdatesExpiryTime - [DateTimeOffset]::Now).TotalDays
+if ($days -lt 6.9 -or $days -gt 7) { throw "Updates are paused until $($values.PauseUpdatesExpiryTime)." }
+Select-Update 'Resume updates'
+Start-Sleep -Seconds 1
+Save-Screenshot '25-windows-updates-paused'
+Click-Button 'Apply'
+Wait-For 'the end of the pause in the status line' { Find-Named 'Windows Updates: updates are no longer paused' } | Out-Null
+if ((Get-Item $updateSettings).GetValueNames() -like 'Pause*Time') { throw 'Something of the pause is left.' }
+foreach ($expected in 'Windows stays on *', 'Windows may move to a newer version again') {
+    Click-Button 'Open Windows Updates'
+    $box = Wait-For 'the box for the version' {
+        Find-Named 'Stay on Windows 1*' |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+    }
+    $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Seconds 1
+    Click-Button 'Apply'
+    Wait-For "'$expected' in the status line" { Find-Named "Windows Updates: $expected" } | Out-Null
+    $isLocked = (Test-Path $updatePolicy) -and (Get-Item $updatePolicy).GetValue('TargetReleaseVersion') -eq 1
+    if ($isLocked -ne ($expected -like '*stays*')) { throw "The policy for the version does not fit: $expected" }
+}
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
 
 # The servers of the build machine are automatic, so choosing Automatic at the end puts them back.
 function Select-Dns([string] $name) {
