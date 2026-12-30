@@ -27,17 +27,9 @@ internal static class StartupAppsDialog
         var switches = new List<(StartupApp App, ToggleSwitch Switch)>();
         foreach (var app in apps)
         {
-            var toggle = new ToggleSwitch
-            {
-                IsOn = app.Enabled,
-                OnContent = "On",
-                OffContent = "Off",
-                MinWidth = 0,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            AutomationProperties.SetName(toggle, app.Name);
+            var toggle = CreateSwitch(app.Name, app.Enabled);
             switches.Add((app, toggle));
-            content.Children.Add(Row(app, toggle));
+            content.Children.Add(Row(app.Name, StartupApps.Describe(app) ?? app.Command, app.Command, toggle));
         }
 
         var storeApps = new HyperlinkButton { Content = "Apps from the Microsoft Store are in Windows Settings", Padding = new Thickness(0) };
@@ -72,7 +64,23 @@ internal static class StartupAppsDialog
             : null;
     }
 
-    private static Grid Row(StartupApp app, ToggleSwitch toggle)
+    internal static ToggleSwitch CreateSwitch(string name, bool isOn)
+    {
+        var toggle = new ToggleSwitch
+        {
+            IsOn = isOn,
+            OnContent = "On",
+            OffContent = "Off",
+            MinWidth = 0,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(toggle, name);
+        return toggle;
+    }
+
+    /// <summary>A name with a smaller line below it and a switch on the right.</summary>
+    /// <param name="command">Shown as a tooltip, unless it is empty.</param>
+    internal static Grid Row(string name, string detail, string command, ToggleSwitch toggle)
     {
         var text = new StackPanel
         {
@@ -81,20 +89,20 @@ internal static class StartupAppsDialog
             {
                 new TextBlock
                 {
-                    Text = app.Name,
+                    Text = name,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                 },
                 new TextBlock
                 {
-                    Text = StartupApps.Describe(app) ?? app.Command,
+                    Text = detail,
                     FontSize = 12,
                     Opacity = 0.7,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                 },
             },
         };
-        ToolTipService.SetToolTip(text, app.Command);
+        ToolTipService.SetToolTip(text, command.Length > 0 ? command : null);
         Grid.SetColumn(toggle, 1);
         return new Grid
         {

@@ -107,12 +107,15 @@ internal static class AppPackages
         package.Id.FullName,
         package.Id.Name,
         ReadableName(package.DisplayName, package.Id.Name),
-        package.PublisherDisplayName is { Length: > 0 } publisher && !IsResource(publisher) ? publisher : "",
+        PublisherOf(package),
         package.SignatureKind == PackageSignatureKind.System,
         (await package.GetAppListEntriesAsync()).Count > 0)
     {
         Logo = async () => await package.GetLogoAsRandomAccessStreamReference(new Size(32, 32)).OpenReadAsync(),
     };
+
+    internal static string PublisherOf(Package package) =>
+        package.PublisherDisplayName is { Length: > 0 } publisher && !IsResource(publisher) ? publisher : "";
 
     /// <summary>Windows returns nothing or the raw resource link if the app's language files are missing.</summary>
     internal static string ReadableName(string? displayName, string id) =>

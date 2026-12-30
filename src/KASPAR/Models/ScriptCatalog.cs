@@ -395,6 +395,15 @@ public static class ScriptCatalog
                     RegistryValues = TweakLibrary.CompactView,
                     MinBuild = WindowsBuild.Windows11,
                 },
+                new()
+                {
+                    Id = "contextmenu",
+                    Name = "Right-Click Menu Items",
+                    Description = "Hides entries that programs added to the menu",
+                    Tag = ScriptTag.Safe,
+                    Dialog = ContextMenuDialog.ShowAsync,
+                    Interactive = true,
+                },
             },
         },
         new()

@@ -17,6 +17,10 @@ internal sealed class FakeRegistry : IRegistry
     public IReadOnlyList<string> ValueNames(RegistryHive hive, string path) =>
         Values.Keys.Where(k => k.Item1 == hive && k.Item2 == path).Select(k => k.Item3).ToList();
 
+    public IReadOnlyList<string> SubKeyNames(RegistryHive hive, string path) =>
+        Values.Keys.Where(k => k.Item1 == hive && k.Item2.StartsWith(path + @"\"))
+            .Select(k => k.Item2[(path.Length + 1)..].Split('\\')[0]).Distinct().ToList();
+
     public void WriteValue(RegistryHive hive, string path, string name, object value)
     {
         ThrowIfRefused(name, value);

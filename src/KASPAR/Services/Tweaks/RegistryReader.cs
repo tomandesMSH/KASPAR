@@ -14,6 +14,8 @@ internal interface IRegistry : IRegistryReader
 {
     /// <summary>The names of all values in a key; none when the key does not exist.</summary>
     IReadOnlyList<string> ValueNames(RegistryHive hive, string path);
+    /// <summary>The names of the keys directly below a key; none when the key does not exist.</summary>
+    IReadOnlyList<string> SubKeyNames(RegistryHive hive, string path);
     void WriteValue(RegistryHive hive, string path, string name, object value);
     /// <summary>Does nothing when the key or value does not exist.</summary>
     void DeleteValue(RegistryHive hive, string path, string name);
@@ -52,6 +54,13 @@ internal sealed class SystemRegistry(string? userKey = null) : SystemRegistryRea
         using var baseKey = Open(hive, writable: false);
         using var key = baseKey.OpenSubKey(path, writable: false);
         return key?.GetValueNames() ?? [];
+    }
+
+    public IReadOnlyList<string> SubKeyNames(RegistryHive hive, string path)
+    {
+        using var baseKey = Open(hive, writable: false);
+        using var key = baseKey.OpenSubKey(path, writable: false);
+        return key?.GetSubKeyNames() ?? [];
     }
 
     public void WriteValue(RegistryHive hive, string path, string name, object value)

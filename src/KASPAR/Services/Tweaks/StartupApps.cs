@@ -48,10 +48,12 @@ internal static class StartupApps
     }
 
     /// <summary>Who made the program, or a hint that it is gone; null if there is nothing to say.</summary>
-    public static string? Describe(StartupApp app)
+    public static string? Describe(StartupApp app) => Describe(app.Command);
+
+    internal static string? Describe(string command)
     {
         // Reading from a network path could block the window for a long time.
-        if (ExecutablePath(SignedInUser.Expand(app.Command)) is not { } path || path.StartsWith(@"\\") || !Path.IsPathFullyQualified(path))
+        if (ExecutablePath(SignedInUser.Expand(command)) is not { } path || path.StartsWith(@"\\") || !Path.IsPathFullyQualified(path))
         {
             return null;
         }
