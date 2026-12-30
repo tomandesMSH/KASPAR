@@ -18,6 +18,13 @@ public partial class App : Application
         // Must run before anything else - handles Velopack's own install/update lifecycle hooks.
         VelopackApp.Build().Run();
 
+        // Before any window or administrator prompt, because a script may be waiting for the exit code.
+        var args = Environment.GetCommandLineArgs()[1..];
+        if (CommandLine.IsCommand(args))
+        {
+            Environment.Exit(CommandLine.Run(args));
+        }
+
         InitializeComponent();
     }
 

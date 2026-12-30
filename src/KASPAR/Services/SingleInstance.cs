@@ -20,6 +20,13 @@ internal static class SingleInstance
         return _claim is not null;
     }
 
+    /// <summary>The same for a command without a window: false if KASPAR already runs, whose window stays where it is.</summary>
+    public static bool ClaimWithoutWindow()
+    {
+        _claim = Claim(Name, () => false, TimeSpan.FromSeconds(5));
+        return _claim is not null;
+    }
+
     /// <param name="showOther">Shows the window of the running one; false while it has none, because it just starts or ends.</param>
     /// <param name="patience">How long to wait for one that is about to end, or for its window.</param>
     internal static Mutex? Claim(string name, Func<bool> showOther, TimeSpan patience)
