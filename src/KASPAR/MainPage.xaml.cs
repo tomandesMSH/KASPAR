@@ -122,7 +122,7 @@ public sealed partial class MainPage : Page
         {
             category.RefreshStates(_registry);
         }
-        OnSummaryText.Text = $"{_categories.Sum(c => c.OnCount)} of {_categories.Sum(c => c.SwitchableCount)} tweaks on";
+        OnSummaryText.Text = $"{_categories.Sum(c => c.OnCount)} of {_categories.Sum(c => c.TotalCount)} tweaks on";
         ApplyFilter();
     }
 

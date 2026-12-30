@@ -152,7 +152,7 @@ $window = Wait-For 'main window' {
 foreach ($asset in 'kasparlogo.png', 'AppIcon.ico') {
     if (-not (Test-Path (Join-Path (Split-Path $App) "Assets/$asset"))) { throw "$asset is missing in the published app." }
 }
-Wait-For 'summary of enabled tweaks' { Find-Named '* of 36 tweaks on' } | Out-Null
+Wait-For 'summary of enabled tweaks' { Find-Named '* of 48 tweaks on' } | Out-Null
 $onAtStart = Get-OnCount
 Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
 Save-Screenshot '1-start'

@@ -72,7 +72,7 @@ public class SearchTests
         Assert.False(card.IsUsable);
         Assert.Equal("N/A", card.StateLabel);
         Assert.Equal("Needs Windows 11", card.QuickActionLabel);
-        Assert.Equal("0 of 0 on", category.OnSummary);
+        Assert.Equal("0 of 1 on", category.OnSummary);
 
         var changed = new List<string?>();
         card.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
@@ -87,7 +87,7 @@ public class SearchTests
     }
 
     [Fact]
-    public void Summary_counts_only_tweaks_that_can_be_on()
+    public void Summary_counts_every_card()
     {
         ScriptCardViewModel Card(string id, Func<IRegistryReader, TweakState>? detect) => new(new ScriptDefinition
         {
@@ -103,9 +103,13 @@ public class SearchTests
 
         category.RefreshStates(new FakeRegistry());
 
-        Assert.Equal("1 of 2 on", category.OnSummary);
+        Assert.Equal("1 of 3 on", category.OnSummary);
         Assert.Contains(nameof(category.OnSummary), changed);
-        Assert.Equal("1/2", category.ShortOnSummary);
+        Assert.Equal("1/3", category.ShortOnSummary);
         Assert.Contains(nameof(category.ShortOnSummary), changed);
+
+        var onlyTools = new CategoryViewModel { Name = "T", Scripts = [Card("tool", null)] };
+        Assert.Equal("", onlyTools.OnSummary);
+        Assert.Equal("", onlyTools.ShortOnSummary);
     }
 }
