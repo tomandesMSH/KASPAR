@@ -330,6 +330,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "freeupspace",
+                    Name = "Free Up Space",
+                    Description = "Shows and deletes temporary files, old updates and more",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = FreeUpSpaceDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "devsetupregion",
                     Name = "Device Setup Region",
                     Description = "Bypass region-locked Windows features",
