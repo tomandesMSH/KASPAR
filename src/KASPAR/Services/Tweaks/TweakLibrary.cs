@@ -16,6 +16,7 @@ internal static class TweakLibrary
     private const string ContentDeliveryManager = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
     private const string ExplorerAdvanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    private const string MouseKey = @"Control Panel\Mouse";
     private const string ClassicMenuClsid = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 
     public static readonly RegistryTweak AdvertisementId = new(
@@ -67,6 +68,16 @@ internal static class TweakLibrary
         Notify = () => BroadcastSettingChange("ImmersiveColorSet"),
     };
 
+    public static readonly RegistryTweak Transparency = new(
+        RegValue.Dword(HKCU, Personalize, "EnableTransparency", 0, 1))
+    {
+        Notify = () => BroadcastSettingChange("ImmersiveColorSet"),
+    };
+
+    /// <summary>3 is "do not show tabs"; without the value Windows mixes recent Edge tabs in.</summary>
+    public static readonly RegistryTweak AltTabWindowsOnly = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "MultiTaskingAltTabFilter", 3, null));
+
     public static readonly RegistryTweak FileExtensions = new(
         RegValue.Dword(HKCU, ExplorerAdvanced, "HideFileExt", 0, 1)) { Notify = RefreshExplorer };
 
@@ -83,6 +94,15 @@ internal static class TweakLibrary
     public static readonly RegistryTweak ClockSeconds = new(
         RegValue.Dword(HKCU, ExplorerAdvanced, "ShowSecondsInSystemClock", 1, null)) { Notify = RefreshTaskbar };
 
+    public static readonly RegistryTweak TaskbarSearch = new(
+        RegValue.Dword(HKCU, @"Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", 0, null)) { Notify = RefreshTaskbar };
+
+    public static readonly RegistryTweak TaskView = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "ShowTaskViewButton", 0, 1)) { Notify = RefreshTaskbar };
+
+    public static readonly RegistryTweak CompactView = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "UseCompactMode", 1, 0)) { Notify = RefreshExplorer };
+
     /// <summary>The policy, because Windows refuses to let programs write the per-user TaskbarDa value.</summary>
     public static readonly RegistryTweak Widgets = new(
         RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, null));
@@ -96,6 +116,36 @@ internal static class TweakLibrary
 
     public static readonly RegistryTweak LongPaths = new(
         RegValue.Dword(HKLM, @"SYSTEM\CurrentControlSet\Control\FileSystem", "LongPathsEnabled", 1, 0));
+
+    /// <summary>The same three values as "Enhance pointer precision" in the mouse settings.</summary>
+    public static readonly RegistryTweak MouseAcceleration = new(
+        RegValue.Str(HKCU, MouseKey, "MouseSpeed", "0", "1"),
+        RegValue.Str(HKCU, MouseKey, "MouseThreshold1", "0", "6"),
+        RegValue.Str(HKCU, MouseKey, "MouseThreshold2", "0", "10")) { Notify = RefreshMouse };
+
+    /// <summary>Hands the saved values to the running session, which otherwise reads them only at sign-in.</summary>
+    private static void RefreshMouse()
+    {
+        // The session belongs to the signed-in user, but the values were written for another account.
+        if (AdminService.OtherSignedInUser() is not null)
+        {
+            return;
+        }
+
+        const uint setMouse = 0x0004; // SPI_SETMOUSE
+        var registry = new SystemRegistryReader();
+        // In the order Windows expects them.
+        var values = new[] { "MouseThreshold1", "MouseThreshold2", "MouseSpeed" }
+            .Select(name => int.TryParse(registry.ReadValue(HKCU, MouseKey, name) as string, out var value) ? value : 0)
+            .ToArray();
+        if (!SystemParametersInfo(setMouse, 0, values, 0))
+        {
+            throw new InvalidOperationException("The setting was saved, but takes effect only after you sign out and in again.");
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    private static extern bool SystemParametersInfo(uint action, uint param, int[] values, uint winIni);
 
     private static void RefreshTaskbar() => BroadcastSettingChange("TraySettings");
 

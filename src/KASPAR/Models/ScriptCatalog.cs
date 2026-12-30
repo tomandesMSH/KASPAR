@@ -173,6 +173,28 @@ public static class ScriptCatalog
                     Detect = TweakLibrary.DarkMode.GetState,
                     RegistryValues = TweakLibrary.DarkMode,
                 },
+                new()
+                {
+                    Id = "transparency",
+                    Name = "Disable Transparency",
+                    Description = "Makes the taskbar and windows solid",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.Transparency.Apply,
+                    Revert = TweakLibrary.Transparency.Revert,
+                    Detect = TweakLibrary.Transparency.GetState,
+                    RegistryValues = TweakLibrary.Transparency,
+                },
+                new()
+                {
+                    Id = "alttab",
+                    Name = "No Browser Tabs in Alt+Tab",
+                    Description = "Alt+Tab shows only windows, not Edge tabs",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.AltTabWindowsOnly.Apply,
+                    Revert = TweakLibrary.AltTabWindowsOnly.Revert,
+                    Detect = TweakLibrary.AltTabWindowsOnly.GetState,
+                    RegistryValues = TweakLibrary.AltTabWindowsOnly,
+                },
             },
         },
         new()
@@ -246,6 +268,39 @@ public static class ScriptCatalog
                     Detect = TweakLibrary.Widgets.GetState,
                     RegistryValues = TweakLibrary.Widgets,
                     NeedsRestart = true,
+                },
+                new()
+                {
+                    Id = "taskbarsearch",
+                    Name = "Hide Taskbar Search",
+                    Description = "Removes the search box; press Win+S to search",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.TaskbarSearch.Apply,
+                    Revert = TweakLibrary.TaskbarSearch.Revert,
+                    Detect = TweakLibrary.TaskbarSearch.GetState,
+                    RegistryValues = TweakLibrary.TaskbarSearch,
+                },
+                new()
+                {
+                    Id = "taskview",
+                    Name = "Hide Task View Button",
+                    Description = "Removes the button; Win+Tab still works",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.TaskView.Apply,
+                    Revert = TweakLibrary.TaskView.Revert,
+                    Detect = TweakLibrary.TaskView.GetState,
+                    RegistryValues = TweakLibrary.TaskView,
+                },
+                new()
+                {
+                    Id = "compactview",
+                    Name = "Compact File Lists",
+                    Description = "Less space between files in File Explorer (Win11)",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.CompactView.Apply,
+                    Revert = TweakLibrary.CompactView.Revert,
+                    Detect = TweakLibrary.CompactView.GetState,
+                    RegistryValues = TweakLibrary.CompactView,
                 },
             },
         },
@@ -340,6 +395,17 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.GameRecording.Revert,
                     Detect = TweakLibrary.GameRecording.GetState,
                     RegistryValues = TweakLibrary.GameRecording,
+                },
+                new()
+                {
+                    Id = "mouseaccel",
+                    Name = "Disable Mouse Acceleration",
+                    Description = "The pointer moves as far as your hand does",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.MouseAcceleration.Apply,
+                    Revert = TweakLibrary.MouseAcceleration.Revert,
+                    Detect = TweakLibrary.MouseAcceleration.GetState,
+                    RegistryValues = TweakLibrary.MouseAcceleration,
                 },
                 new()
                 {
