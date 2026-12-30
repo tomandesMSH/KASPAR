@@ -118,7 +118,7 @@ public static class ScriptCatalog
                 {
                     Id = "detailedsd",
                     Name = "Detailed Shutdown",
-                    Description = "Shows you whats happening on shutdown",
+                    Description = "Shows you what's happening on shutdown",
                     Tag = ScriptTag.Safe,
                     Apply = TweakLibrary.DetailedShutdown.Apply,
                     Revert = TweakLibrary.DetailedShutdown.Revert,
