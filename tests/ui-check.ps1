@@ -356,7 +356,8 @@ if ($appInstalled) {
 }
 
 # Pausing and resuming updates, then staying on this version of Windows and not.
-$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('windows updates')
+# The search finds only this card, or the page could scroll away from it.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('pauses updates')
 $updateSettings = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
 $updatePolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 function Select-Update([string] $name) {
