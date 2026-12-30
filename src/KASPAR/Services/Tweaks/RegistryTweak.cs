@@ -99,12 +99,66 @@ internal sealed class RegistryTweak(params RegValue[] values)
     {
         // Merged values need no entry: everything the user set in them survives both Apply and Revert.
         var isOn = values.All(v => v.IsApplied(registry));
-        originals.Save(values.Where(v => v.Merge is null && NeedsSaving(v, v.IsApplied(registry), isOn, originals))
-            .ToDictionary(v => v.Id, v => ToSaved(registry.ReadValue(v.Hive, v.Path, v.Name))));
+        var toSave = values.Where(v => v.Merge is null && NeedsSaving(v, v.IsApplied(registry), isOn, originals))
+            .ToDictionary(v => v.Id, v => ToSaved(registry.ReadValue(v.Hive, v.Path, v.Name)));
+        var savedBefore = toSave.Keys.ToDictionary(id => id, originals.Find);
+        var before = values.Select(v => registry.ReadValue(v.Hive, v.Path, v.Name)).ToList();
+        originals.Save(toSave);
 
-        foreach (var v in values)
+        var written = 0;
+        try
         {
-            Write(registry, v, v.Value);
+            foreach (var v in values)
+            {
+                Write(registry, v, v.Value);
+                written++;
+            }
+        }
+        catch (Exception)
+        {
+            // The user is told that the tweak failed, so none of it may stay.
+            if (TryPutBack(registry, values.Take(written).Zip(before)))
+            {
+                TryForget(originals, savedBefore);
+            }
+            throw;
+        }
+    }
+
+    /// <summary>False if a value could not be put back. What was saved for Revert is still needed then.</summary>
+    private static bool TryPutBack(IRegistry registry, IEnumerable<(RegValue Value, object? Before)> written)
+    {
+        var complete = true;
+        foreach (var (v, before) in written)
+        {
+            try
+            {
+                if (before is null)
+                {
+                    registry.DeleteValue(v.Hive, v.Path, v.Name);
+                }
+                else
+                {
+                    registry.WriteValue(v.Hive, v.Path, v.Name, before);
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+                complete = false;
+            }
+        }
+        return complete;
+    }
+
+    private static void TryForget(OriginalValueStore originals, Dictionary<string, SavedValue?> savedBefore)
+    {
+        try
+        {
+            originals.Save(savedBefore);
+        }
+        catch (IOException)
+        {
+            // Harmless: the values are the ones in the registry now. The reason the tweak failed matters more.
         }
     }
 

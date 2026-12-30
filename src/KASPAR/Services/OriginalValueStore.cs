@@ -32,6 +32,7 @@ internal sealed class OriginalValueStore(string path, Func<string?>? otherUser =
     private readonly Lock _lock = new();
     private Dictionary<string, SavedValue?>? _values;
 
+    /// <summary>Throws an <see cref="IOException"/> if the saved values cannot be read.</summary>
     public SavedValue? Find(string id)
     {
         lock (_lock)
@@ -103,15 +104,47 @@ internal sealed class OriginalValueStore(string path, Func<string?>? otherUser =
 
     private Dictionary<string, SavedValue?> Values => _values ??= Load();
 
+    /// <summary>
+    /// Throws if there is a file that cannot be read right now, for example because a backup program has it open. Taking
+    /// it for empty would make the next write erase everything that was saved.
+    /// </summary>
     private Dictionary<string, SavedValue?> Load()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return JsonSerializer.Deserialize(File.ReadAllText(path), OriginalValueJson.Default.DictionaryStringSavedValue) ?? [];
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return [];
+            }
+            catch (JsonException)
+            {
+                KeepDamagedFile();
+                return []; // Revert falls back to the Windows defaults
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 5)
+                {
+                    throw new IOException($"The settings saved for Revert cannot be read, so nothing was changed. Try again in a moment. ({ex.Message})", ex);
+                }
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    /// <summary>The next write replaces the file, and a person may still be able to read the values in it.</summary>
+    private void KeepDamagedFile()
     {
         try
         {
-            return JsonSerializer.Deserialize(File.ReadAllText(path), OriginalValueJson.Default.DictionaryStringSavedValue) ?? [];
+            File.Copy(path, path + ".damaged", overwrite: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return []; // missing or damaged: Revert falls back to the Windows defaults
         }
     }
 

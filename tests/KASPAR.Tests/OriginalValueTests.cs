@@ -181,6 +181,73 @@ public sealed class OriginalValueTests : IDisposable
     }
 
     [Fact]
+    public void A_tweak_that_fails_halfway_leaves_nothing_behind()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        _registry.Refuses = (name, _) => name == "Text"; // the last of three
+        Assert.Throws<UnauthorizedAccessException>(() => Tweak.Apply(_registry, Store()));
+
+        Assert.Equal(7, this[HKCU, "WithDefault"]);
+        Assert.Single(_registry.Values);
+        Assert.Empty(Store().Ids(""));
+    }
+
+    [Fact]
+    public void A_failed_second_run_keeps_the_first_originals()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        Tweak.Apply(_registry, Store());
+        this[HKCU, "WithDefault"] = 5;
+        this[HKCU, "Text"] = "changed";
+        _registry.Refuses = (name, _) => name == "Text";
+        Assert.Throws<UnauthorizedAccessException>(() => Tweak.Apply(_registry, Store()));
+        Assert.Equal(5, this[HKCU, "WithDefault"]);
+        Assert.Equal(7, Store().Find(@"CurrentUser\K\WithDefault")?.Number);
+    }
+
+    [Fact]
+    public void Originals_stay_saved_when_a_failed_tweak_cannot_be_put_back()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        _registry.Refuses = (name, value) => name == "Text" || value is 7;
+        Assert.Throws<UnauthorizedAccessException>(() => Tweak.Apply(_registry, Store()));
+
+        _registry.Refuses = (_, _) => false;
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(7, this[HKCU, "WithDefault"]);
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_read_is_not_taken_for_empty()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        Tweak.Apply(_registry, Store());
+        var other = new RegistryTweak(RegValue.Dword(HKCU, "K", "Other", 1, null));
+        var store = Store();
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Throws<IOException>(() => other.Apply(_registry, store));
+            Assert.Throws<IOException>(() => Tweak.Revert(_registry, store));
+            Assert.Null(this[HKCU, "Other"]);
+            Assert.Equal(0, this[HKCU, "WithDefault"]);
+        }
+
+        other.Apply(_registry, store);
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(7, this[HKCU, "WithDefault"]);
+    }
+
+    [Fact]
+    public void A_damaged_file_is_kept_as_a_copy()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, "{ broken");
+        Tweak.Apply(_registry, Store());
+        Assert.Equal("{ broken", File.ReadAllText(FilePath + ".damaged"));
+        Assert.NotEmpty(Store().Ids(""));
+    }
+
+    [Fact]
     public void Sticky_keys_keeps_flags_changed_while_the_tweak_was_on()
     {
         var flags = (HKCU, @"Control Panel\Accessibility\StickyKeys", "Flags");
