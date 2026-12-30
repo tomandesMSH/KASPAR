@@ -99,7 +99,7 @@ $close = Wait-For 'close button of the history' {
 $close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('taskbar')
-Wait-For 'the File Explorer and taskbar category' { Find-Named 'Seconds in the Clock' } | Out-Null
+Wait-For 'the File Explorer and taskbar category' { Find-Named 'Show Hidden Files' } | Out-Null
 Save-Screenshot '5-explorer-and-taskbar'
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
 
@@ -108,7 +108,10 @@ Click-Button 'Presets'
 Wait-For 'the presets' { Find-Named 'Less ads and tracking' } | Out-Null
 Save-Screenshot '6-presets'
 Click-Button 'Gaming' 'MenuItem'
-$box = Wait-For 'a tweak of the preset' { Find-Named 'Disable Setup Reminders: *On' | Select-Object -First 1 }
+$box = Wait-For 'a tweak of the preset' {
+    Find-Named 'Disable Setup Reminders: *On' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+}
 Save-Screenshot '7-preset-preview'
 $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
 $apply = Wait-For 'apply button' { Find-Named 'Apply (*' | Select-Object -First 1 }
