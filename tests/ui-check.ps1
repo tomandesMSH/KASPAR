@@ -87,6 +87,52 @@ $currentVersion = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
 if (-not (Test-Path "$currentVersion\Run")) { New-Item "$currentVersion\Run" -Force | Out-Null }
 Set-ItemProperty "$currentVersion\Run" $startupName '"C:\Windows\System32\notepad.exe"'
 
+# An app for the Uninstall Apps tool. Windows accepts it as a plain folder once unsigned apps are allowed.
+$appName = 'KASPAR UI check app'
+$appFolder = Join-Path $env:LOCALAPPDATA 'kaspar-ui-check-app'
+New-Item -ItemType Directory -Force $appFolder | Out-Null
+Copy-Item 'C:\Windows\System32\where.exe' (Join-Path $appFolder 'app.exe')
+Copy-Item (Join-Path (Split-Path $App) 'Assets/kasparlogo.png') (Join-Path $appFolder 'logo.png')
+Set-Content -Encoding utf8 (Join-Path $appFolder 'AppxManifest.xml') @"
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="KASPAR.UICheck" Publisher="CN=KASPAR" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>$appName</DisplayName>
+    <PublisherDisplayName>KASPAR</PublisherDisplayName>
+    <Logo>logo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Applications>
+    <Application Id="App" Executable="app.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="$appName" Description="$appName" BackgroundColor="transparent"
+                          Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+    </Application>
+  </Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>
+"@
+# In Windows PowerShell, because the Appx commands do not work in every version of PowerShell 7.
+function Invoke-Appx([string] $command) {
+    $modulePath = $env:PSModulePath
+    try {
+        $env:PSModulePath = $null # else it loads the modules of PowerShell 7
+        powershell.exe -NoProfile -NonInteractive -Command $command
+    } finally { $env:PSModulePath = $modulePath }
+}
+$unlock = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
+if (-not (Test-Path $unlock)) { New-Item $unlock -Force | Out-Null }
+Set-ItemProperty $unlock 'AllowDevelopmentWithoutDevLicense' 1 -Type DWord
+Invoke-Appx "Add-AppxPackage -Register '$appFolder\AppxManifest.xml'" | Out-Host
+$appInstalled = [bool] (Invoke-Appx '(Get-AppxPackage KASPAR.UICheck).Name')
+if (-not $appInstalled) { Write-Warning 'The test app could not be installed, so removing an app is not checked.' }
+
 $process = Start-Process $App -PassThru
 $window = Wait-For 'main window' {
     $process.Refresh()
@@ -95,7 +141,7 @@ $window = Wait-For 'main window' {
 foreach ($asset in 'kasparlogo.png', 'AppIcon.ico') {
     if (-not (Test-Path (Join-Path (Split-Path $App) "Assets/$asset"))) { throw "$asset is missing in the published app." }
 }
-Wait-For 'summary of enabled tweaks' { Find-Named '* of 29 tweaks on' } | Out-Null
+Wait-For 'summary of enabled tweaks' { Find-Named '* of 35 tweaks on' } | Out-Null
 $onAtStart = Get-OnCount
 Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
 Save-Screenshot '1-start'
@@ -224,6 +270,57 @@ RightClick-Text 'Seconds in the Clock'
 Click-Button 'Turn off now' 'MenuItem'
 Click-Button 'Done - Close'
 Wait-For 'summary without the tweak from the menu' { (Get-OnCount) -eq $onBefore } | Out-Null
+
+# Undo of a run from the status line.
+Click-Button 'Presets'
+Click-Button 'Power user' 'MenuItem'
+Click-Button 'Apply (*'
+Click-Button 'Done - Close'
+Wait-For 'the undo button' { Find-Named 'Undo last run (*' } | Out-Null
+Wait-For 'summary with the preset' { (Get-OnCount) -gt $onBefore } | Out-Null
+Save-Screenshot '15-undo'
+Click-Button 'Undo last run (*'
+Click-Button 'Done - Close'
+Wait-For 'summary after the undo' { (Get-OnCount) -eq $onBefore } | Out-Null
+if (Find-Named 'Undo last run (*') { throw 'The undo button is still there after the undo.' }
+
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+Click-Button 'Go to Apps & Updates'
+Start-Sleep -Seconds 1
+Click-Button 'Pin Uninstall Apps to the top'
+Wait-For 'the pin in the status line' { Find-Named 'Uninstall Apps is pinned*' } | Out-Null
+$uiState = Get-Content -Raw (Join-Path $env:APPDATA 'KASPAR\ui-state.json') | ConvertFrom-Json
+if ($uiState.Pinned -notcontains 'uninstallapps') { throw 'The pin is not saved.' }
+Save-Screenshot '16-apps-and-updates'
+
+Click-Button 'Open Uninstall Apps'
+Wait-For 'the list of apps' { Find-Named '* can be removed.*' } 60 | Out-Null
+Start-Sleep -Seconds 1 # until the icons are there
+Save-Screenshot '17-uninstall-apps'
+if ($appInstalled) {
+    $filter = Wait-For 'filter box' {
+        Find-Named 'Filter apps' |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' } | Select-Object -First 1
+    }
+    $filter.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($appName)
+    $box = Wait-For 'the test app in the list' {
+        Find-Named $appName |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+    }
+    $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Click-Button 'Uninstall (1)...'
+    Wait-For 'the question before removing' { Find-Named 'Uninstall this app?' } | Out-Null
+    Save-Screenshot '18-uninstall-question'
+    Click-Button 'Uninstall now'
+    Click-Button 'Done - Close' -seconds 120
+    Wait-For 'the removed app in the status line' { Find-Named "Uninstall Apps: uninstalled $appName" } | Out-Null
+    if (Invoke-Appx '(Get-AppxPackage KASPAR.UICheck).Name') { throw 'The test app is still installed.' }
+} else {
+    $cancel = Wait-For 'cancel button' {
+        Find-Named 'Cancel' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
+    }
+    $cancel.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
 
 if ($process.HasExited) { throw "KASPAR.exe exited with code $($process.ExitCode)" }
 Stop-Process -Id $process.Id
