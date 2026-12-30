@@ -85,6 +85,7 @@ public sealed class SystemTests : IDisposable
             // S-1-5-32-545 is Users and 544 is Administrators, whatever the language of Windows.
             Assert.Contains(name, GroupMembers("S-1-5-32-545"));
             Assert.Equal(asAdmin, GroupMembers("S-1-5-32-544").Contains(name));
+            Assert.Equal("never", RunPowerShell($"if ((Get-LocalUser {name}).PasswordExpires) {{ 'expires' }} else {{ 'never' }}").Trim());
 
             var error = Assert.Throws<InvalidOperationException>(() => LocalAccountManager.Create(name, password, asAdmin));
             Assert.Contains("already exists", error.Message);
@@ -111,6 +112,24 @@ public sealed class SystemTests : IDisposable
         }
         Assert.Equal(before, PowerPlanManager.GetActiveScheme());
         Assert.DoesNotContain(PowerPlanManager.List(), p => p.Guid == created);
+    }
+
+    [SystemFact]
+    public void Deleted_power_plan_of_Windows_can_be_brought_back()
+    {
+        var plan = PowerPlanManager.List().FirstOrDefault(p => !p.IsActive && PowerPlanManager.IsBuiltIn(p.Guid));
+        if (plan.Guid == Guid.Empty)
+        {
+            return; // this PC only has the active one
+        }
+        var before = PowerPlanManager.Missing(PowerPlanManager.List());
+
+        PowerPlanManager.Delete(plan.Guid);
+        var deleted = Assert.Single(PowerPlanManager.Missing(PowerPlanManager.List()).Except(before));
+
+        PowerPlanManager.Restore(deleted);
+        Assert.Contains(PowerPlanManager.List(), p => p.Guid == plan.Guid && !p.IsActive);
+        Assert.Equal(before, PowerPlanManager.Missing(PowerPlanManager.List()));
     }
 
     [SystemFact]

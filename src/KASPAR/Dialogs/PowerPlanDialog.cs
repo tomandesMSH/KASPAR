@@ -20,7 +20,8 @@ internal static class PowerPlanDialog
         {
             Action.Switch => await ShowSwitchDialogAsync(xamlRoot),
             Action.Create => await ShowCreateDialogAsync(xamlRoot),
-            _ => await ShowDeleteDialogAsync(xamlRoot),
+            Action.Delete => await ShowDeleteDialogAsync(xamlRoot),
+            _ => await ShowRestoreDialogAsync(xamlRoot),
         };
     }
 
@@ -29,13 +30,14 @@ internal static class PowerPlanDialog
         Switch,
         Create,
         Delete,
+        Restore,
     }
 
     private static async Task<Action?> ShowActionPickerAsync(XamlRoot xamlRoot)
     {
         var options = new RadioButtons
         {
-            ItemsSource = new[] { "Switch to another power plan", "Create a new power plan", "Delete a power plan" },
+            ItemsSource = new[] { "Switch to another power plan", "Create a new power plan", "Delete a power plan", "Bring back a plan of Windows" },
             SelectedIndex = 0,
         };
 
@@ -137,7 +139,63 @@ internal static class PowerPlanDialog
                 return null;
             }
             PowerPlanManager.Delete(plan.Guid);
-            return new ScriptResult(true, $"\"{plan.Name}\" was deleted.");
+            return new ScriptResult(true, $"\"{plan.Name}\" was deleted."
+                + (PowerPlanManager.IsBuiltIn(plan.Guid) ? " The Power Plan Manager can bring it back." : ""));
+        }
+        catch (Exception ex)
+        {
+            return new ScriptResult(false, ex.Message);
+        }
+    }
+
+    private static async Task<ScriptResult?> ShowRestoreDialogAsync(XamlRoot xamlRoot)
+    {
+        try
+        {
+            var missing = PowerPlanManager.Missing(PowerPlanManager.List());
+            if (missing.Count == 0)
+            {
+                return new ScriptResult(true, "All plans of Windows are there already.");
+            }
+
+            var planBox = new ComboBox
+            {
+                Header = "Plan to bring back",
+                ItemsSource = missing.Select(PowerPlanManager.NameOf).ToList(),
+                SelectedIndex = 0,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            var dialog = new ContentDialog
+            {
+                XamlRoot = xamlRoot,
+                Title = "Bring Back a Plan of Windows",
+                Content = new StackPanel
+                {
+                    Width = 360,
+                    Spacing = 12,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = "It comes back with its original settings, and the active plan stays the same. Some laptops only support Balanced.",
+                            TextWrapping = TextWrapping.Wrap,
+                            Opacity = 0.7,
+                        },
+                        planBox,
+                    },
+                },
+                PrimaryButtonText = "Bring back",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return null;
+            }
+
+            var plan = missing[planBox.SelectedIndex];
+            PowerPlanManager.Restore(plan);
+            return new ScriptResult(true, $"\"{PowerPlanManager.NameOf(plan)}\" is back.");
         }
         catch (Exception ex)
         {
