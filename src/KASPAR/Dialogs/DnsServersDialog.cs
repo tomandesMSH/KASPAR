@@ -10,6 +10,8 @@ namespace KASPAR.Dialogs;
 /// <summary>Switches the DNS servers of the connected network adapters to a well-known provider and back.</summary>
 internal static class DnsServersDialog
 {
+    private const string OwnName = "Your own servers";
+
     /// <param name="For">The servers this choice means for an adapter.</param>
     private sealed record Choice(string Name, string Description, DnsProvider? Provider, Func<DnsAdapter, DnsSetting> For);
 
@@ -56,6 +58,16 @@ internal static class DnsServersDialog
             row.Button.IsChecked = adapters.All(a => IsCurrent(row.Choice, a));
         }
 
+        var ownBox = new TextBox { PlaceholderText = "192.168.1.5, fd00::5" };
+        AutomationProperties.SetName(ownBox, "Addresses of your own servers");
+        var ownHint = new TextBlock { FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+        var ownButton = CreateButton(new(OwnName, "For example a Pi-hole or the servers of your company", null, _ => DnsSetting.Automatic));
+        if (!rows.Any(r => r.Button.IsChecked == true) && adapters.Select(a => a.Setting).Distinct().Count() == 1)
+        {
+            ownBox.Text = adapters[0].Setting.ToString();
+            ownButton.IsChecked = true;
+        }
+
         var compare = new Button { Content = "Compare speed" };
         ToolTipService.SetToolTip(compare, "Asks every provider for the address of example.com. Nothing is changed.");
         compare.Click += async (_, _) =>
@@ -74,6 +86,9 @@ internal static class DnsServersDialog
         {
             content.Children.Add(Layout(row.Button, row.Speed));
         }
+        content.Children.Add(ownButton);
+        var own = new StackPanel { Spacing = 4, Margin = new Thickness(28, 0, 0, 0), Children = { ownBox, ownHint } };
+        content.Children.Add(own);
 
         var dialog = new ContentDialog
         {
@@ -84,12 +99,26 @@ internal static class DnsServersDialog
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        Choice? Chosen() => rows.Find(r => r.Button.IsChecked == true).Choice;
-        void Update() => dialog.IsPrimaryButtonEnabled = Chosen() is { } c && !adapters.All(a => IsCurrent(c, a));
-        foreach (var row in rows)
+        Choice? Chosen() => ownButton.IsChecked != true
+            ? rows.Find(r => r.Button.IsChecked == true).Choice
+            : DnsServers.Parse(ownBox.Text, out _) is { } setting ? new Choice(OwnName, "", null, _ => setting) : null;
+        void Update()
         {
-            row.Button.Checked += (_, _) => Update();
+            own.Visibility = ownButton.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            ownHint.Text = DnsServers.Parse(ownBox.Text, out var problem) switch
+            {
+                null => problem,
+                { Ipv6: "" } when adapters.Any(a => a.HasIpv6) =>
+                    "Without an IPv6 address, Windows may also ask the IPv6 servers of your network.",
+                _ => "",
+            };
+            dialog.IsPrimaryButtonEnabled = Chosen() is { } c && !adapters.All(a => IsCurrent(c, a));
         }
+        foreach (var button in rows.Select(r => r.Button).Append(ownButton))
+        {
+            button.Checked += (_, _) => Update();
+        }
+        ownBox.TextChanged += (_, _) => Update();
         Update();
 
         return await dialog.ShowAsync() == ContentDialogResult.Primary && Chosen() is { } chosen
@@ -144,6 +173,22 @@ internal static class DnsServersDialog
             }
             progress.AddLog($"  {provider.Name} answers", RunProgressDialog.LineStyle.Ok);
         }
+        else if (choice.Name == OwnName)
+        {
+            // A typing mistake would do the same. One that is only switched off right now should not stop the others.
+            var servers = choice.For(adapters[0]).Ipv4.Split(',');
+            progress.AddLog("Asking your servers...", RunProgressDialog.LineStyle.Running);
+            var answers = await Task.WhenAll(servers.Select(s => DnsProbe.AnswersAsync([s])));
+            foreach (var (server, isAnswer) in servers.Zip(answers))
+            {
+                progress.AddLog($"  {server} {(isAnswer ? "answers" : "does not answer")}",
+                    isAnswer ? RunProgressDialog.LineStyle.Ok : RunProgressDialog.LineStyle.Error);
+            }
+            if (!answers.Contains(true))
+            {
+                return new ScriptResult(false, "Your servers do not answer, so nothing was changed");
+            }
+        }
 
         List<string> changed = [], failed = [];
         foreach (var adapter in adapters)
@@ -163,7 +208,7 @@ internal static class DnsServersDialog
         }
         await Task.Run(DnsServers.ForgetAnswers);
 
-        var parts = new[] { (choice.Name + " is now used for", changed), ("could not change", failed) }
+        var parts = new[] { ($"{choice.Name} {(choice.Name == OwnName ? "are" : "is")} now used for", changed), ("could not change", failed) }
             .Where(p => p.Item2.Count > 0)
             .Select(p => $"{p.Item1} {string.Join(", ", p.Item2)}");
         return new ScriptResult(failed.Count == 0, string.Join("; ", parts));

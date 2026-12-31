@@ -113,6 +113,31 @@ public sealed class DnsServersTests : IDisposable
         Assert.Empty(_written);
     }
 
+    [Theory]
+    [InlineData("192.168.1.5", "192.168.1.5", "")]
+    [InlineData(" 192.168.1.5;10.0.0.1\r\nFD00::5, 192.168.1.5 ", "192.168.1.5,10.0.0.1", "fd00::5")]
+    [InlineData("127.0.0.1 ::1", "127.0.0.1", "::1")]
+    public void Typed_servers_are_sorted_into_both_kinds(string text, string ipv4, string ipv6) =>
+        Assert.Equal(new DnsSetting(ipv4, ipv6), DnsServers.Parse(text, out _));
+
+    /// <summary>.NET reads some of these as addresses that nobody meant.</summary>
+    [Theory]
+    [InlineData("", "at least one IPv4")]
+    [InlineData("fd00::5", "at least one IPv4")]
+    [InlineData("1.1", "1.1 is not")]
+    [InlineData("8", "8 is not")]
+    [InlineData("192.168.1.05", "192.168.1.05 is not")]
+    [InlineData("192.168.1.5 dns.example.com", "dns.example.com is not")]
+    [InlineData("192.168.1.5 [fd00::5]", "[fd00::5] is not")]
+    [InlineData("192.168.1.5 fe80::1%12", "fe80::1%12 is not")]
+    [InlineData("0.0.0.0", "cannot be a server")]
+    [InlineData("192.168.1.5 ::", "cannot be a server")]
+    public void Typing_mistakes_are_named(string text, string expected)
+    {
+        Assert.Null(DnsServers.Parse(text, out var problem));
+        Assert.Contains(expected, problem);
+    }
+
     // ─── Asking a server ────────────────────────────────────────────────────
 
     /// <summary>Answers one question on this PC with what <paramref name="reply"/> makes of it.</summary>

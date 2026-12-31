@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -79,6 +81,36 @@ internal static class DnsServers
     /// <summary>Windows accepts commas and spaces between the servers.</summary>
     private static string Normalize(string servers) =>
         string.Join(",", servers.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>Reads servers a person typed, or returns null and says what is wrong.</summary>
+    public static DnsSetting? Parse(string text, out string problem)
+    {
+        List<string> ipv4 = [], ipv6 = [];
+        foreach (var part in text.Split([',', ';', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            // .NET also takes 1.1 for 1.0.0.1, and brackets or a % that Windows does not want here.
+            if (!IPAddress.TryParse(part, out var address) || part.IndexOfAny(['[', '%']) >= 0
+                || (address.AddressFamily == AddressFamily.InterNetwork && address.ToString() != part))
+            {
+                problem = $"{part} is not an IP address.";
+                return null;
+            }
+            if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.Equals(IPAddress.Broadcast)
+                || address.IsIPv6Multicast || address.IsIPv4MappedToIPv6)
+            {
+                problem = $"{part} cannot be a server.";
+                return null;
+            }
+            var servers = address.AddressFamily == AddressFamily.InterNetwork ? ipv4 : ipv6;
+            if (!servers.Contains(address.ToString()))
+            {
+                servers.Add(address.ToString());
+            }
+        }
+        // Without one, an adapter that has no IPv6 would silently become automatic.
+        problem = ipv4.Count == 0 ? "Enter at least one IPv4 address, such as 192.168.1.5." : "";
+        return ipv4.Count == 0 ? null : new DnsSetting(string.Join(",", ipv4), string.Join(",", ipv6));
+    }
 
     /// <summary>The provider an adapter uses, or null for automatic and for any other servers.</summary>
     public static DnsProvider? ProviderOf(DnsAdapter adapter) => Providers.FirstOrDefault(p =>
