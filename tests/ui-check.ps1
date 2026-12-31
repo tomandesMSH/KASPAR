@@ -674,6 +674,10 @@ $commandProfile = Join-Path $env:TEMP 'kaspar-command.json'
 '{"format":"kaspar-profile","version":1,"tweaks":["detailedsd"]}' | Set-Content $commandProfile
 Run-Command "--apply `"$commandProfile`"" 0 | Out-Null
 if ((Run-Command '--list' 0) -notmatch '(?m)^On +detailedsd ') { throw 'The command line did not turn the tweak on.' }
+# Turned off behind the back of KASPAR, the way an update of Windows does it.
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'VerboseStatus' 0 -Type DWord
+if ((Run-Command '--reapply' 0) -notlike '*Detailed Shutdown: turned on again*') { throw 'The command line did not turn the tweak on again.' }
+if ((Run-Command '--list' 0) -notmatch '(?m)^On +detailedsd ') { throw 'The tweak is not on again.' }
 Run-Command "--revert `"$commandProfile`"" 0 | Out-Null
 if ((Run-Command '--list' 0) -notmatch '(?m)^Off +detailedsd ') { throw 'The command line did not turn the tweak off.' }
 Run-Command '--apply no-such-file.json' 2 | Out-Null
