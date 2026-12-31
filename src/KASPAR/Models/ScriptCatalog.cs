@@ -595,6 +595,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "services",
+                    Name = "Background Services",
+                    Description = "Turns off telemetry, Xbox, fax and others you do not use",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = BackgroundServicesDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "freeupspace",
                     Name = "Free Up Space",
                     Description = "Shows and deletes temporary files, old updates and more",

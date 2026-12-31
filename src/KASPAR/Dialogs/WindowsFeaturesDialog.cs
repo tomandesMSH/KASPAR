@@ -56,35 +56,41 @@ internal static class WindowsFeaturesDialog
         // DISM takes several seconds, so the window opens before the list is there.
         _ = LoadAsync();
         return await dialog.ShowAsync() == ContentDialogResult.Primary
-            ? await SaveAsync(xamlRoot, rows.Where(r => r.IsChanged).Select(r => (r.State.Feature, r.Switch.IsOn)).ToList())
+            ? await SaveAsync(xamlRoot, "Changing Windows Features...", rows.Where(r => r.IsChanged)
+                .Select(r => new Change(r.State.Feature.Name, r.Switch.IsOn, (on, percent) => OptionalFeatures.Set(r.State.Feature, on, percent)))
+                .ToList())
             : null;
     }
 
-    private static async Task<ScriptResult> SaveAsync(XamlRoot xamlRoot, List<(OptionalFeature Feature, bool On)> changes)
+    /// <param name="Set">Gets whether to turn it on and a callback for its progress. Returns true if a restart has to finish it.</param>
+    internal sealed record Change(string Name, bool On, Func<bool, Action<int>, bool> Set);
+
+    /// <summary>Makes the changes one after another in a progress window. One that fails does not stop the others.</summary>
+    internal static async Task<ScriptResult> SaveAsync(XamlRoot xamlRoot, string title, IReadOnlyList<Change> changes)
     {
-        var progress = new RunProgressDialog(xamlRoot, "Changing Windows Features...");
+        var progress = new RunProgressDialog(xamlRoot, title);
         var shown = progress.ShowAsync();
 
         List<string> on = [], off = [], failed = [];
         var needsRestart = false;
         for (var i = 0; i < changes.Count; i++)
         {
-            var (feature, enable) = changes[i];
+            var (name, enable, set) = changes[i];
             var before = i;
-            progress.AddLog($"Turning {(enable ? "on" : "off")}: {feature.Name}...", RunProgressDialog.LineStyle.Running);
+            progress.AddLog($"Turning {(enable ? "on" : "off")}: {name}...", RunProgressDialog.LineStyle.Running);
             // Created here, so it reports on the thread of the window.
             IProgress<int> percent = new Progress<int>(p => progress.SetProgress((before * 100 + p) / changes.Count));
             try
             {
-                var restart = await Task.Run(() => OptionalFeatures.Set(feature, enable, percent.Report));
+                var restart = await Task.Run(() => set(enable, percent.Report));
                 needsRestart |= restart;
-                (enable ? on : off).Add(feature.Name);
-                progress.AddLog($"  {feature.Name} - done{(restart ? ", restart the PC to finish" : "")}", RunProgressDialog.LineStyle.Ok);
+                (enable ? on : off).Add(name);
+                progress.AddLog($"  {name} - done{(restart ? ", restart the PC to finish" : "")}", RunProgressDialog.LineStyle.Ok);
             }
             catch (Exception ex)
             {
-                failed.Add($"{feature.Name} ({ex.Message})");
-                progress.AddLog($"  {feature.Name} - failed: {ex.Message}", RunProgressDialog.LineStyle.Error);
+                failed.Add($"{name} ({ex.Message})");
+                progress.AddLog($"  {name} - failed: {ex.Message}", RunProgressDialog.LineStyle.Error);
             }
             progress.SetProgress((i + 1) * 100 / changes.Count);
         }
