@@ -1,3 +1,4 @@
+using System.Net;
 using KASPAR.Models;
 using KASPAR.Services;
 using KASPAR.Services.Tweaks;
@@ -90,6 +91,16 @@ internal static class DnsServersDialog
         var own = new StackPanel { Spacing = 4, Margin = new Thickness(28, 0, 0, 0), Children = { ownBox, ownHint } };
         content.Children.Add(own);
 
+        // Null until Windows has said it. Then the box stays disabled, and nothing about the encryption is changed.
+        IReadOnlySet<IPAddress>? encrypted = null;
+        var encrypt = new CheckBox { Content = "Encrypt the lookups (DNS over HTTPS)", IsEnabled = false };
+        var encryptHint = new TextBlock { FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+        if (DnsEncryption.IsSupported)
+        {
+            content.Children.Add(encrypt);
+            content.Children.Add(encryptHint);
+        }
+
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
@@ -112,17 +123,54 @@ internal static class DnsServersDialog
                     "Without an IPv6 address, Windows may also ask the IPv6 servers of your network.",
                 _ => "",
             };
-            dialog.IsPrimaryButtonEnabled = Chosen() is { } c && !adapters.All(a => IsCurrent(c, a));
+            var chosen = Chosen();
+            encrypt.IsEnabled = encrypted is not null && chosen?.Provider is not null;
+            dialog.IsPrimaryButtonEnabled = chosen is not null
+                && (!adapters.All(a => IsCurrent(chosen, a)) || WantedEncryption(chosen) is not null);
+        }
+        // Null if it stays as it is.
+        bool? WantedEncryption(Choice choice) =>
+            encrypted is not null && choice.Provider is { } p && encrypt.IsChecked == true != DnsEncryption.IsOn(p, encrypted)
+                ? encrypt.IsChecked == true
+                : null;
+        async Task LoadEncryptionAsync()
+        {
+            try
+            {
+                if (await Task.Run(() => DnsEncryption.IsProhibited(new SystemRegistryReader())))
+                {
+                    encryptHint.Text = "A policy on this PC does not allow it.";
+                    return;
+                }
+                encryptHint.Text = "Checking...";
+                var servers = await Task.Run(DnsEncryption.EncryptedServers);
+                encrypt.IsChecked = adapters.Select(DnsServers.ProviderOf).OfType<DnsProvider>().ToList() is { Count: > 0 } used
+                    && used.All(p => DnsEncryption.IsOn(p, servers));
+                encrypted = servers;
+                encryptHint.Text = "Only for the providers above. Others on the network cannot read which sites you look up. "
+                    + "Where a network blocks this, Windows asks without encryption.";
+                Update();
+            }
+            catch (Exception ex)
+            {
+                encryptHint.Text = ex.Message;
+            }
         }
         foreach (var button in rows.Select(r => r.Button).Append(ownButton))
         {
             button.Checked += (_, _) => Update();
         }
         ownBox.TextChanged += (_, _) => Update();
+        encrypt.Checked += (_, _) => Update();
+        encrypt.Unchecked += (_, _) => Update();
         Update();
+        if (DnsEncryption.IsSupported)
+        {
+            _ = LoadEncryptionAsync();
+        }
 
         return await dialog.ShowAsync() == ContentDialogResult.Primary && Chosen() is { } chosen
-            ? await ApplyAsync(xamlRoot, chosen, adapters)
+            ? await ApplyAsync(xamlRoot, chosen, adapters, encrypted is null ? null : encrypt.IsChecked == true, WantedEncryption(chosen))
             : null;
     }
 
@@ -147,11 +195,12 @@ internal static class DnsServersDialog
     private static string Describe(DnsAdapter adapter) =>
         adapter.Setting.IsAutomatic ? "Automatic" : DnsServers.ProviderOf(adapter)?.Name ?? adapter.Setting.ToString();
 
-    private static async Task<ScriptResult> ApplyAsync(XamlRoot xamlRoot, Choice choice, IReadOnlyList<DnsAdapter> adapters)
+    private static async Task<ScriptResult> ApplyAsync(
+        XamlRoot xamlRoot, Choice choice, IReadOnlyList<DnsAdapter> adapters, bool? isEncrypted, bool? change)
     {
         var progress = new RunProgressDialog(xamlRoot, "Changing DNS Servers...");
         var shown = progress.ShowAsync();
-        var result = await ChangeAsync(choice, adapters, progress);
+        var result = await ChangeAsync(choice, adapters, isEncrypted == true, change, progress);
         progress.SetProgress(100);
         progress.Finish();
         // The next dialog can only open once this one is closed.
@@ -159,19 +208,38 @@ internal static class DnsServersDialog
         return result;
     }
 
-    private static async Task<ScriptResult> ChangeAsync(Choice choice, IReadOnlyList<DnsAdapter> adapters, RunProgressDialog progress)
+    /// <param name="encrypt">Whether the lookups are encrypted afterwards.</param>
+    /// <param name="change">What to tell Windows about the encryption, or null if it stays as it is.</param>
+    private static async Task<ScriptResult> ChangeAsync(
+        Choice choice, IReadOnlyList<DnsAdapter> adapters, bool encrypt, bool? change, RunProgressDialog progress)
     {
         // Company and hotel networks often block other servers, and then no website would open any more.
         if (choice.Provider is { } provider)
         {
             progress.AddLog($"Asking {provider.Name}...", RunProgressDialog.LineStyle.Running);
-            if (!await DnsProbe.AnswersAsync(provider.Ipv4))
+            if (!await (encrypt ? DnsProbe.AnswersEncryptedAsync(provider.EncryptedUrl, provider.Ipv4) : DnsProbe.AnswersAsync(provider.Ipv4)))
             {
-                var message = $"{provider.Name} does not answer on this network, so nothing was changed";
+                var message = $"{provider.Name} does not answer{(encrypt ? " encrypted" : "")} on this network, so nothing was changed";
                 progress.AddLog($"  {message}.", RunProgressDialog.LineStyle.Error);
                 return new ScriptResult(false, message);
             }
             progress.AddLog($"  {provider.Name} answers", RunProgressDialog.LineStyle.Ok);
+
+            // Before the servers, so that they are never asked in readable form first.
+            if (change is { } on)
+            {
+                progress.AddLog($"Turning encryption {(on ? "on" : "off")}...", RunProgressDialog.LineStyle.Running);
+                try
+                {
+                    await Task.Run(() => DnsEncryption.Set(provider, on));
+                    progress.AddLog("  Encryption - done", RunProgressDialog.LineStyle.Ok);
+                }
+                catch (Exception ex)
+                {
+                    progress.AddLog($"  Encryption - failed: {ex.Message}", RunProgressDialog.LineStyle.Error);
+                    return new ScriptResult(false, $"{ex.Message} The servers were not changed.");
+                }
+            }
         }
         else if (choice.Name == OwnName)
         {
@@ -211,7 +279,10 @@ internal static class DnsServersDialog
         var parts = new[] { ($"{choice.Name} {(choice.Name == OwnName ? "are" : "is")} now used for", changed), ("could not change", failed) }
             .Where(p => p.Item2.Count > 0)
             .Select(p => $"{p.Item1} {string.Join(", ", p.Item2)}");
-        return new ScriptResult(failed.Count == 0, string.Join("; ", parts));
+        var encryption = changed.Count == 0 || choice.Provider is null ? ""
+            : encrypt ? "; lookups are encrypted"
+            : change is false ? "; lookups are no longer encrypted" : "";
+        return new ScriptResult(failed.Count == 0, string.Join("; ", parts) + encryption);
     }
 
     private static RadioButton CreateButton(Choice choice)

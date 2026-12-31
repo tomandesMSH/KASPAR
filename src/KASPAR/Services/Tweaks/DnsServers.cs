@@ -14,7 +14,9 @@ internal sealed record DnsSetting(string Ipv4, string Ipv6)
     public override string ToString() => string.Join(",", new[] { Ipv4, Ipv6 }.Where(s => s.Length > 0)).Replace(",", ", ");
 }
 
-internal sealed record DnsProvider(string Name, string Description, IReadOnlyList<string> Ipv4, IReadOnlyList<string> Ipv6)
+/// <param name="EncryptedUrl">Where the same servers answer over HTTPS.</param>
+internal sealed record DnsProvider(
+    string Name, string Description, string EncryptedUrl, IReadOnlyList<string> Ipv4, IReadOnlyList<string> Ipv6)
 {
     public DnsSetting Setting => new(string.Join(",", Ipv4), string.Join(",", Ipv6));
 }
@@ -30,15 +32,15 @@ internal static class DnsServers
 
     public static IReadOnlyList<DnsProvider> Providers { get; } =
     [
-        new("Cloudflare", "Fast, blocks nothing",
+        new("Cloudflare", "Fast, blocks nothing", "https://cloudflare-dns.com/dns-query",
             ["1.1.1.1", "1.0.0.1"], ["2606:4700:4700::1111", "2606:4700:4700::1001"]),
-        new("Cloudflare Security", "Blocks sites with malware",
+        new("Cloudflare Security", "Blocks sites with malware", "https://security.cloudflare-dns.com/dns-query",
             ["1.1.1.2", "1.0.0.2"], ["2606:4700:4700::1112", "2606:4700:4700::1002"]),
-        new("Quad9", "Blocks sites with malware, run by a non-profit",
+        new("Quad9", "Blocks sites with malware, run by a non-profit", "https://dns.quad9.net/dns-query",
             ["9.9.9.9", "149.112.112.112"], ["2620:fe::fe", "2620:fe::9"]),
-        new("AdGuard", "Blocks ads and trackers in all programs",
+        new("AdGuard", "Blocks ads and trackers in all programs", "https://dns.adguard-dns.com/dns-query",
             ["94.140.14.14", "94.140.15.15"], ["2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"]),
-        new("Google", "Blocks nothing",
+        new("Google", "Blocks nothing", "https://dns.google/dns-query",
             ["8.8.8.8", "8.8.4.4"], ["2001:4860:4860::8888", "2001:4860:4860::8844"]),
     ];
 

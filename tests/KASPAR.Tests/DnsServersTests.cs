@@ -7,6 +7,7 @@ using Xunit;
 
 namespace KASPAR.Tests;
 
+[Collection(ChangesWindows.Name)]
 public sealed class DnsServersTests : IDisposable
 {
     private static readonly Guid Id = new("0A1B2C3D-0000-4000-8000-00000000ABCD");
@@ -138,6 +139,75 @@ public sealed class DnsServersTests : IDisposable
         Assert.Contains(expected, problem);
     }
 
+    // ─── Encryption ─────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Encryption_counts_only_if_every_address_has_it()
+    {
+        // Windows may write the same IPv6 address in another way.
+        var all = DnsEncryption.ReadAddresses("9.9.9.9\r\n149.112.112.112\r\n2620:FE:0:0::FE\r\n2620:fe::9\r\n\r\nnoise");
+        Assert.Equal(4, all.Count);
+        Assert.True(DnsEncryption.IsOn(Quad9, all));
+        Assert.False(DnsEncryption.IsOn(Quad9, all.Where(a => a.ToString() != "2620:fe::9").ToHashSet()));
+        Assert.False(DnsEncryption.IsOn(DnsServers.Providers[0], all));
+    }
+
+    [Fact]
+    public void Turning_encryption_on_adds_unknown_servers_and_turning_it_off_does_not()
+    {
+        var on = DnsEncryption.SetArguments(Quad9, on: true);
+        Assert.Contains("'9.9.9.9','149.112.112.112','2620:fe::fe','2620:fe::9'", on);
+        Assert.Contains("DohTemplate = 'https://dns.quad9.net/dns-query'; AllowFallbackToUdp = $true; AutoUpgrade = $true", on);
+        Assert.Contains("Add-DnsClientDohServerAddress", on);
+
+        var off = DnsEncryption.SetArguments(Quad9, on: false);
+        Assert.Contains("AllowFallbackToUdp = $false; AutoUpgrade = $false", off);
+        Assert.DoesNotContain("Add-DnsClientDohServerAddress", off);
+    }
+
+    /// <summary>The script stands in quotes on the command line, so one more of them would cut it short.</summary>
+    [Fact]
+    public void Encryption_scripts_are_quoted_and_closed() => Assert.All(DnsServers.Providers, p =>
+    {
+        Assert.Matches(@"^https://[a-z0-9.-]+/dns-query$", p.EncryptedUrl);
+        foreach (var on in new[] { true, false })
+        {
+            var script = DnsEncryption.SetArguments(p, on);
+            Assert.Equal(2, script.Count(c => c == '"'));
+            Assert.EndsWith("\"", script);
+            Assert.Equal(script.Count(c => c == '{'), script.Count(c => c == '}'));
+        }
+    });
+
+    [Fact]
+    public void A_failing_encryption_change_is_an_error() =>
+        Assert.Contains("Quad9", Assert.Throws<InvalidOperationException>(() => DnsEncryption.Set(Quad9, true, (_, _) => 1)).Message);
+
+    [Fact]
+    public void Only_the_prohibiting_policy_forbids_encryption()
+    {
+        void Policy(int value) =>
+            _registry.Values[(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient", "DoHPolicy")] = value;
+        Assert.False(DnsEncryption.IsProhibited(_registry));
+        Policy(2);
+        Assert.False(DnsEncryption.IsProhibited(_registry));
+        Policy(1);
+        Assert.True(DnsEncryption.IsProhibited(_registry));
+    }
+
+    [Fact]
+    public async Task A_server_without_HTTPS_does_not_count_as_encrypted()
+    {
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        var asking = DnsProbe.AskEncryptedAsync(new Uri(Quad9.EncryptedUrl), (IPEndPoint)server.LocalEndpoint, TimeSpan.FromSeconds(5));
+        using (var client = await server.AcceptTcpClientAsync())
+        {
+            await client.GetStream().WriteAsync("HTTP/1.1 200 OK\r\n\r\n"u8.ToArray());
+        }
+        Assert.False(await asking);
+    }
+
     // ─── Asking a server ────────────────────────────────────────────────────
 
     /// <summary>Answers one question on this PC with what <paramref name="reply"/> makes of it.</summary>
@@ -197,6 +267,73 @@ public sealed class DnsServersTests : IDisposable
                 DnsServers.Set(Now(), adapter.Setting);
             }
             Assert.Equal(adapter.Setting, Now().Setting);
+        }
+    }
+
+    /// <summary>
+    /// Proves that Windows really asks over HTTPS: without the fallback, names are found with the right web address and
+    /// not with a wrong one. AdGuard, because Windows does not know its servers from the start.
+    /// </summary>
+    [SystemFact]
+    public void Windows_asks_encrypted_when_it_is_turned_on()
+    {
+        const string powerShell = @"WindowsPowerShell\v1.0\powershell.exe";
+        var adGuard = DnsServers.Providers.Single(p => p.Name == "AdGuard");
+        void Require(string url) => Assert.Equal(0, SystemCommand.Run(powerShell,
+            "-NoProfile -NonInteractive -Command \"$ErrorActionPreference = 'Stop'; "
+            + $"'{string.Join("','", adGuard.Ipv4.Concat(adGuard.Ipv6))}' | ForEach-Object {{ Set-DnsClientDohServerAddress "
+            + $"-ServerAddress $_ -DohTemplate '{url}' -AllowFallbackToUdp $false -AutoUpgrade $true }}\"", TimeSpan.FromMinutes(1)));
+        static bool CanLookUp()
+        {
+            DnsServers.ForgetAnswers();
+            try
+            {
+                return Dns.GetHostAddresses("example.com").Length > 0;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
+        }
+
+        var before = DnsServers.ConnectedAdapters();
+        try
+        {
+            DnsEncryption.Set(adGuard, on: true);
+            Assert.True(DnsEncryption.IsOn(adGuard, DnsEncryption.EncryptedServers()));
+            foreach (var adapter in before)
+            {
+                DnsServers.Set(adapter, adGuard.Setting);
+            }
+
+            Require(adGuard.EncryptedUrl);
+            Assert.True(CanLookUp());
+            Require("https://dns.adguard-dns.com/kaspar-wrong-address");
+            Assert.False(CanLookUp());
+
+            DnsEncryption.Set(adGuard, on: false);
+            Assert.False(DnsEncryption.IsOn(adGuard, DnsEncryption.EncryptedServers()));
+            Assert.True(CanLookUp());
+        }
+        finally
+        {
+            DnsEncryption.Set(adGuard, on: false);
+            foreach (var adapter in DnsServers.ConnectedAdapters())
+            {
+                if (before.FirstOrDefault(b => b.Id == adapter.Id) is { } earlier)
+                {
+                    DnsServers.Set(adapter, earlier.Setting);
+                }
+            }
+        }
+    }
+
+    [SystemFact]
+    public async Task Providers_answer_encrypted()
+    {
+        foreach (var provider in DnsServers.Providers)
+        {
+            Assert.True(await DnsProbe.AnswersEncryptedAsync(provider.EncryptedUrl, provider.Ipv4), provider.Name);
         }
     }
 }
