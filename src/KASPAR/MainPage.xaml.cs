@@ -193,6 +193,8 @@ public sealed partial class MainPage : Page
             {
                 category.IsExpanded = true;
             }
+            // Further down the first results would be above the visible part.
+            CardsScroller.ChangeView(null, 0, null, disableAnimation: true);
         }
         else
         {

@@ -616,7 +616,7 @@ $switch = Wait-For 'the switch of the Telnet client' {
     Find-Named 'Telnet Client' -AlsoOffscreen |
         Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
 } 120
-Save-Screenshot '30-windows-features'
+Save-Screenshot '31-windows-features'
 $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
 Start-Sleep -Seconds 1
 Click-Button 'Save'
