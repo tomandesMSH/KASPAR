@@ -625,6 +625,26 @@ $expected = if ($telnetBefore) { 'off' } else { 'on' }
 Wait-For 'the feature in the status line' { Find-Named "Windows Features: turned $expected Telnet Client*" } | Out-Null
 if ((Test-Telnet) -eq $telnetBefore) { throw 'The Telnet client did not change.' }
 
+# Off and on again. The print service was started above, and turning it on has to bring back how it started.
+$startBefore = (Get-Service Spooler).StartType
+foreach ($expected in 'off', 'on') {
+    $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('background services')
+    Click-Button 'Open Background Services'
+    $switch = Wait-For 'the switch of the print service' {
+        Find-Named 'Printing' -AlsoOffscreen |
+            Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+    }
+    if ($expected -eq 'off') { Save-Screenshot '32-background-services' }
+    $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Seconds 1
+    Click-Button 'Save'
+    Click-Button 'Done - Close' -seconds 150
+    Wait-For 'the service in the status line' { Find-Named "Background Services: turned $expected Printing*" } | Out-Null
+    $service = Get-Service Spooler
+    if ($expected -eq 'off' -and ($service.StartType -ne 'Disabled' -or $service.Status -ne 'Stopped')) { throw 'The print service is not off.' }
+}
+if ((Get-Service Spooler).StartType -ne $startBefore) { throw 'The print service does not start as before.' }
+
 # A backup without the drivers, because SystemTests.cs already saves those. Nothing in it can be put back.
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('reinstall')
 Click-Button 'Open Back Up for Reinstall'
