@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using KASPAR.Models;
 using Microsoft.Win32;
 
@@ -7,16 +8,18 @@ namespace KASPAR.Services.Tweaks;
 
 /// <summary>One thing the backup tool can save or put back.</summary>
 /// <param name="Suggested">Ticked from the start.</param>
-/// <param name="Run">Gets the folder of the backup and returns what it did. Throws if it did not work.</param>
-internal sealed record BackupPart(string Name, string Description, bool Suggested, Func<string, BackupOutcome> Run);
+/// <param name="Run">
+/// Gets the folder of the backup and something that shows a line of progress. Returns what it did, throws if it did not work.
+/// </param>
+internal sealed record BackupPart(string Name, string Description, bool Suggested, Func<string, Action<string>, BackupOutcome> Run);
 
 internal sealed record BackupOutcome(string Message, bool NeedsRestart = false);
 
 /// <summary>
-/// Saves what is tedious to find again after installing Windows anew, and puts drivers and Wi-Fi networks back.
+/// Saves what is tedious to find again after installing Windows anew, and puts drivers, Wi-Fi networks and programs back.
 /// Everything is a plain file that Windows can also read without KASPAR.
 /// </summary>
-internal static class PcBackup
+internal static partial class PcBackup
 {
     /// <summary>Runs a command line tool of Windows and returns its exit code.</summary>
     internal delegate int Runner(string tool, string arguments);
@@ -25,6 +28,7 @@ internal static class PcBackup
     private const string DriversFolder = "Drivers";
     private const string WifiFolder = "Wi-Fi";
     private const string ProgramsFile = "Programs.txt";
+    private const string WingetFile = "winget.json";
     private const string ProfileFile = "kaspar-profile.json";
 
     // Exit codes of pnputil.exe.
@@ -38,13 +42,13 @@ internal static class PcBackup
     public static IReadOnlyList<BackupPart> ToSave(IRegistry registry) =>
     [
         new("Drivers", "All drivers that did not come with Windows. Can take a few minutes and some gigabytes", true,
-            folder => SaveDrivers(folder, RunTool)),
-        new("List of programs", "Names and versions to look up later. The programs themselves are not saved", true,
-            folder => SavePrograms(folder, registry, StoreApps)),
+            (folder, _) => SaveDrivers(folder, RunTool)),
+        new("List of programs", "Restore can install the ones again that winget knows. The programs themselves are not saved", true,
+            (folder, _) => SavePrograms(folder, registry, StoreApps, file => Winget.Export(file, Winget.FindTool(), RunTool).Count)),
         new("KASPAR tweaks", "The tweaks that are on now, for Import profile", true,
-            folder => SaveProfile(folder, registry)),
+            (folder, _) => SaveProfile(folder, registry)),
         new("Wi-Fi networks and passwords", "Not encrypted: anyone who can open the folder can read the passwords", false,
-            folder => SaveWifi(folder, RunTool)),
+            (folder, _) => SaveWifi(folder, RunTool)),
     ];
 
     /// <summary>What can be put back from this folder; none if it is not a backup.</summary>
@@ -54,12 +58,18 @@ internal static class PcBackup
         if (HasFiles(Path.Combine(folder, DriversFolder), "*.inf"))
         {
             parts.Add(new("Drivers", "Windows only uses those that fit this PC and are better than what it has", true,
-                f => RestoreDrivers(f, RunTool)));
+                (f, _) => RestoreDrivers(f, RunTool)));
         }
         if (HasFiles(Path.Combine(folder, WifiFolder), "*.xml"))
         {
             parts.Add(new("Wi-Fi networks and passwords", "Replaces saved networks of the same name", true,
-                f => RestoreWifi(f, RunTool)));
+                (f, _) => RestoreWifi(f, RunTool)));
+        }
+        // After Wi-Fi, because it needs the internet.
+        if (Winget.Read(Path.Combine(folder, WingetFile)) is { Count: > 0 } programs)
+        {
+            parts.Add(new("Programs", $"Downloads and installs the newest version of {programs.Count} program(s) with winget. Can take a long time", false,
+                (_, log) => Winget.Install(programs, Winget.FindTool(), RunTool, log)));
         }
         return parts;
     }
@@ -90,7 +100,8 @@ internal static class PcBackup
                 return folder;
             }
             return !Directory.Exists(folder) ? null : new DirectoryInfo(folder).EnumerateDirectories(FolderName + "*")
-                .OrderByDescending(d => d.CreationTimeUtc)
+                .OrderByDescending(d => Age(d.Name))
+                .ThenByDescending(d => d.CreationTimeUtc)
                 .Select(d => d.FullName)
                 .FirstOrDefault(f => ToRestore(f).Count > 0);
         }
@@ -99,6 +110,18 @@ internal static class PcBackup
             return null;
         }
     }
+
+    /// <summary>
+    /// The day in the name of a backup, and its number on that day. The times of the folder say nothing: they are new after
+    /// it was copied to a USB stick. A name the user changed counts as the oldest.
+    /// </summary>
+    private static (string Day, int Number) Age(string name) =>
+        NameOfBackup().Match(name) is { Success: true } match
+            ? (match.Groups[1].Value, int.TryParse(match.Groups[2].Value, out var number) ? number : 1)
+            : ("", 0);
+
+    [GeneratedRegex($@"^{FolderName} ([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})(?: \(([0-9]+)\))?$")]
+    private static partial Regex NameOfBackup();
 
     /// <summary>Installing Windows again usually erases this drive.</summary>
     public static bool IsOnWindowsDrive(string folder) => string.Equals(
@@ -182,7 +205,9 @@ internal static class PcBackup
         return new BackupOutcome($"{profile.Tweaks.Count} tweak(s) saved");
     }
 
-    internal static BackupOutcome SavePrograms(string folder, IRegistry registry, Func<IReadOnlyList<string>> storeApps)
+    /// <param name="saveForWinget">Writes the file for <see cref="Winget.Install"/> and returns how many programs are in it.</param>
+    internal static BackupOutcome SavePrograms(
+        string folder, IRegistry registry, Func<IReadOnlyList<string>> storeApps, Func<string, int> saveForWinget)
     {
         var programs = Programs(registry);
         IReadOnlyList<string> apps;
@@ -211,7 +236,16 @@ internal static class PcBackup
         }
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, ProgramsFile), text.ToString());
-        return new BackupOutcome($"{programs.Count + apps.Count} program(s) listed");
+        var listed = $"{programs.Count + apps.Count} program(s) listed";
+        try
+        {
+            return new BackupOutcome($"{listed}, Restore can install {saveForWinget(Path.Combine(folder, WingetFile))} again");
+        }
+        catch (Exception ex)
+        {
+            // The list to read is saved, and older versions of Windows come without winget.
+            return new BackupOutcome($"{listed}, but Restore cannot install them again ({ex.Message})");
+        }
     }
 
     /// <summary>The programs that Settings lists too, each with its version.</summary>

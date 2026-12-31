@@ -117,6 +117,20 @@ internal static class AppPackages
         }
     }
 
+    /// <summary>The folder with the files of an app of the account KASPAR runs as, or null if it is not installed.</summary>
+    public static string? InstallFolder(string family)
+    {
+        try
+        {
+            return new PackageManager().FindPackagesForUserWithPackageTypes("", family, PackageTypes.Main)
+                .FirstOrDefault()?.InstalledLocation.Path;
+        }
+        catch (Exception)
+        {
+            return null; // Half installed or being updated, as in ListAsync.
+        }
+    }
+
     /// <summary>Removes the app with its settings and data for the user whose settings KASPAR changes.</summary>
     public static Task RemoveAsync(AppPackage app) => UserSid is { Length: > 0 } sid
         ? Task.Run(() => RemoveForUser(app, sid))

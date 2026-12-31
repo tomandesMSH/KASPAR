@@ -725,7 +725,7 @@ public static class ScriptCatalog
                 {
                     Id = "pcbackup",
                     Name = "Back Up for Reinstall",
-                    Description = "Saves drivers, Wi-Fi networks and a list of programs",
+                    Description = "Saves drivers, Wi-Fi networks and which programs you have",
                     Tag = ScriptTag.Safe,
                     Dialog = PcBackupDialog.ShowAsync,
                     Interactive = true,

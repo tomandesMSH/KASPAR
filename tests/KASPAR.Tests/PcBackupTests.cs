@@ -106,14 +106,19 @@ public sealed class PcBackupTests : IDisposable
 
         Assert.Equal(["Alpha 1.5", "Beta (2.0)"], PcBackup.Programs(registry));
 
-        Assert.Equal("3 program(s) listed", PcBackup.SavePrograms(_dir, registry, () => ["Store app"]).Message);
+        Assert.Equal("3 program(s) listed, Restore can install 2 again", PcBackup.SavePrograms(_dir, registry, () => ["Store app"], _ => 2).Message);
         var text = File.ReadAllText(Path.Combine(_dir, "Programs.txt"));
         Assert.Contains("Beta (2.0)", text);
         Assert.Contains("Store app", text);
 
         // The programs are still saved if Windows does not list its apps.
-        Assert.Equal("2 program(s) listed", PcBackup.SavePrograms(_dir, registry, () => throw new IOException("broken")).Message);
+        Assert.StartsWith("2 program(s) listed", PcBackup.SavePrograms(_dir, registry, () => throw new IOException("broken"), _ => 0).Message);
         Assert.Contains("Could not be read: broken", File.ReadAllText(Path.Combine(_dir, "Programs.txt")));
+
+        // The same without winget, which older versions of Windows do not have.
+        Assert.Equal("3 program(s) listed, but Restore cannot install them again (no winget)", PcBackup.SavePrograms(
+            _dir, registry, () => ["Store app"], _ => throw new InvalidOperationException("no winget")).Message);
+        Assert.Contains("Store app", File.ReadAllText(Path.Combine(_dir, "Programs.txt")));
     }
 
     [Fact]
@@ -143,6 +148,29 @@ public sealed class PcBackupTests : IDisposable
 
         Create("KASPAR backup 2026-12-30/Drivers/a/a.inf");
         Assert.Equal(2, PcBackup.ToRestore(backup).Count);
+    }
+
+    /// <summary>Copying a backup to a USB stick gives its folder a new time, so only the name tells its age.</summary>
+    [Fact]
+    public void The_newest_backup_is_the_one_with_the_latest_name()
+    {
+        // Created in the wrong order, like by a copy.
+        foreach (var name in new[] { "2026-12-30 (10)", "2026-12-30 (2)", "2026-12-30", "2026-11-01", "of my old PC" })
+        {
+            Create($"KASPAR backup {name}/Wi-Fi/Home.xml");
+        }
+        Assert.Equal("KASPAR backup 2026-12-30 (10)", Path.GetFileName(PcBackup.Find(_dir)));
+    }
+
+    [Fact]
+    public void Programs_are_offered_after_the_rest_and_only_on_request()
+    {
+        Create("Wi-Fi/Home.xml");
+        File.WriteAllText(Path.Combine(_dir, "winget.json"), WingetTests.Exported);
+        var parts = PcBackup.ToRestore(_dir);
+        Assert.Equal(["Wi-Fi networks and passwords", "Programs"], parts.Select(p => p.Name));
+        Assert.Contains(" 3 program(s)", parts[1].Description);
+        Assert.False(parts[1].Suggested);
     }
 
     [Fact]

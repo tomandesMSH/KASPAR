@@ -215,6 +215,33 @@ public sealed class SystemTests : IDisposable
         Assert.DoesNotContain(apps, a => a.IsSystem || a.Id == "Microsoft.WindowsStore");
     }
 
+    /// <summary>Downloads a program of 1 MB and removes it again.</summary>
+    [SystemFact]
+    public void Winget_lists_programs_and_installs_one()
+    {
+        if (AppPackages.InstallFolder("Microsoft.DesktopAppInstaller_8wekyb3d8bbwe") is null)
+        {
+            return; // Not every Windows has winget. The UI check prints whether the build machine does.
+        }
+        Directory.CreateDirectory(_dir);
+        var tool = Winget.FindTool();
+        int Run(string file, string arguments) => SystemCommand.Run(file, arguments, TimeSpan.FromMinutes(5));
+
+        Winget.Export(Path.Combine(_dir, "winget.json"), tool, Run);
+        Assert.True(File.Exists(Path.Combine(_dir, "winget.json")));
+
+        var program = new WingetProgram("jqlang.jq", "winget");
+        try
+        {
+            Assert.EndsWith("1 program(s) installed", Winget.Install([program], tool, Run, _ => { }).Message);
+            Assert.Equal("0 program(s) installed, 1 already there", Winget.Install([program], tool, Run, _ => { }).Message);
+        }
+        finally
+        {
+            Run(tool, $"uninstall --id {program.Id} --exact --silent --accept-source-agreements");
+        }
+    }
+
     [SystemTheory]
     [InlineData(false)]
     [InlineData(true)]

@@ -116,7 +116,7 @@ internal static class PcBackupDialog
         }
         void ShowFolder(string searched)
         {
-            location.Text = folder is null ? $"No drivers or Wi-Fi networks from a backup in {searched}" : $"Backup: {folder}";
+            location.Text = folder is null ? $"No drivers, Wi-Fi networks or programs from a backup in {searched}" : $"Backup: {folder}";
             rows = (folder is null ? [] : PcBackup.ToRestore(folder)).Select(part => (part, CreateBox(part))).ToList();
             boxes.Children.Clear();
             foreach (var (_, box) in rows)
@@ -162,7 +162,8 @@ internal static class PcBackupDialog
             progress.AddLog($"{part.Name}...", RunProgressDialog.LineStyle.Running);
             try
             {
-                var outcome = await Task.Run(() => part.Run(folder));
+                IProgress<string> log = new Progress<string>(line => progress.AddLog($"  {line}", RunProgressDialog.LineStyle.Running));
+                var outcome = await Task.Run(() => part.Run(folder, log.Report));
                 done.Add(outcome.Message);
                 needsRestart |= outcome.NeedsRestart;
                 progress.AddLog($"  {outcome.Message}", RunProgressDialog.LineStyle.Ok);
