@@ -312,6 +312,15 @@ public static class ScriptCatalog
                     Detect = TweakLibrary.RestartNotice.GetState,
                     RegistryValues = TweakLibrary.RestartNotice,
                 },
+                new()
+                {
+                    Id = "windowsfeatures",
+                    Name = "Windows Features",
+                    Description = "Adds or removes parts such as WSL, Sandbox or old .NET",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = WindowsFeaturesDialog.ShowAsync,
+                    Interactive = true,
+                },
             },
         },
         new()
