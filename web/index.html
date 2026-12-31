@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>62 tweaks, nothing hidden</h2>
+        <h2>63 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -852,6 +852,8 @@ const CATALOG = [
       name: "Power plan manager", desc: "Create, switch and delete power plans, like high performance or battery saver, or bring back one that Windows is missing.", tag: "Safe", docs: "powerplan", note: "Calls powrprof.dll directly to duplicate, rename, activate, delete or restore a scheme." },
     { id: "startupapps", app: "Startup Apps", appDesc: "Choose which programs start with Windows", interactive: true,
       name: "Startup apps", desc: "Lists the programs, Store apps and scheduled tasks that start with Windows and turns each one on or off. Nothing is uninstalled.", tag: "Safe", docs: null, note: "Uses the same switch as Task Manager: under Explorer\\StartupApproved, the State value of a Store app, or the switch of the task in the Task Scheduler. Apps set by a policy and the tasks of Windows itself are not listed. The startup entry itself stays, so you can turn it on again at any time." },
+    { id: "services", app: "Background Services", appDesc: "Turns off telemetry, Xbox, fax and others you do not use", interactive: true,
+      name: "Background services", desc: "Turns off services of Windows that not everybody needs and says what you lose with each one: telemetry, error reporting, location, Xbox, fax, Remote Registry, the search index and more.", tag: "Moderate", docs: null, note: "Shows only well-known services that your Windows has. There is no Revert; open the tool again and flip the switch back, and the service starts the way it did before. A big Windows update can turn some of them on again." },
     { id: "freeupspace", app: "Free Up Space", appDesc: "Shows and deletes temporary files, old updates and more", interactive: true,
       name: "Free up space", desc: "Shows how much space temporary files, old update downloads, browser and graphics caches, crash reports and the Recycle Bin take, and deletes what you tick.", tag: "Moderate", docs: null, note: "Deletes temporary files older than a day and update downloads older than a week. Of browsers only the cache is deleted, not cookies, passwords or history. Files in use are skipped and links are not followed. Deleted files cannot be restored." },
     { id: "devsetupregion", app: "Device Setup Region", appDesc: "Bypass region-locked Windows features", interactive: true,
