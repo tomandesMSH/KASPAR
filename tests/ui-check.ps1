@@ -386,6 +386,16 @@ if (-not (Test-Path $newFile)) { throw 'The new temporary file is gone too.' }
 if (Test-Path $browserCache) { throw 'The browser cache is still there.' }
 if (-not (Test-Path $browserCookies)) { throw 'The cookies are gone with the browser cache.' }
 
+# Only reads. The drives of this machine are virtual, so just the size and the letter are sure to be there.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('bitlocker')
+Click-Button 'Open Drives & BitLocker'
+Wait-For 'the Windows drive' { Find-Named '*used for *C:*' } 120 | Out-Null
+Wait-For 'the part about encryption' { Find-Named 'Encryption' -AlsoOffscreen } | Out-Null
+Save-Screenshot '34-drives'
+(Wait-For 'close button of the drives' {
+    Find-Named 'Close' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
+}).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('seconds')
 $onBefore = [int] (Wait-For 'summary before the right-click menu' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
 RightClick-Text 'Seconds in the Clock'
