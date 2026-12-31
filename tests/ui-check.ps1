@@ -183,7 +183,7 @@ $window = Wait-For 'main window' {
 foreach ($asset in 'kasparlogo.png', 'AppIcon.ico') {
     if (-not (Test-Path (Join-Path (Split-Path $App) "Assets/$asset"))) { throw "$asset is missing in the published app." }
 }
-Wait-For 'summary of enabled tweaks' { Find-Named '* of 40 tweaks on' } | Out-Null
+Wait-For 'summary of enabled tweaks' { Find-Named '* of 47 tweaks on' } | Out-Null
 $onAtStart = Get-OnCount
 Wait-For 'cards of the first category, which is open on a new PC' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
 Save-Screenshot '1-start'
@@ -425,6 +425,22 @@ Click-Button 'Undo last run (*'
 Click-Button 'Done - Close'
 Wait-For 'summary after undoing the AI preset' { (Get-OnCount) -eq $onBefore } | Out-Null
 if ($null -ne (Get-ItemProperty $notepadPolicy).DisableAIFeatures) { throw 'The policy for Notepad is still set.' }
+
+# The same with the privacy preset, which has values of the user and of the PC.
+$activityPolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
+$explorerSettings = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+Click-Button 'Presets'
+Click-Button 'Less ads and tracking' 'MenuItem'
+Save-Screenshot '16-less-tracking'
+Click-Button 'Apply (*'
+Click-Button 'Done - Close'
+Wait-For 'the undo button for the privacy preset' { Find-Named 'Undo last run (*' } | Out-Null
+if ((Get-ItemProperty $activityPolicy).EnableActivityFeed -ne 0) { throw 'The policy for the activity history is not set.' }
+if ((Get-ItemProperty $explorerSettings).Start_IrisRecommendations -ne 0) { throw 'The recommendations in Start are still on.' }
+Click-Button 'Undo last run (*'
+Click-Button 'Done - Close'
+Wait-For 'summary after undoing the privacy preset' { (Get-OnCount) -eq $onBefore } | Out-Null
+if ($null -ne (Get-ItemProperty $activityPolicy).EnableActivityFeed) { throw 'The policy for the activity history is still set.' }
 
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
 Click-Button 'Go to Apps & Updates'
