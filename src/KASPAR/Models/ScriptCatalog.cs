@@ -622,6 +622,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "drives",
+                    Name = "Drives & BitLocker",
+                    Description = "Shows failing or worn drives and your recovery keys",
+                    Tag = ScriptTag.Safe,
+                    Dialog = DrivesDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "devsetupregion",
                     Name = "Device Setup Region",
                     Description = "Bypass region-locked Windows features",

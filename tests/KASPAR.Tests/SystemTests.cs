@@ -383,6 +383,23 @@ public sealed class SystemTests : IDisposable
     }
 
     [SystemFact]
+    public void The_drives_can_be_read()
+    {
+        var report = Drives.Read();
+
+        Assert.NotNull(report.Disks);
+        var windows = Assert.Single(report.Disks, d => d.Letters?.Contains(Environment.SystemDirectory[0]) == true);
+        Assert.True(windows.Size > 0);
+        Assert.NotEqual("", windows.Details);
+        Assert.NotNull(windows.Health);
+        // Windows Server only has BitLocker if somebody added it.
+        if (report.Volumes is { } volumes)
+        {
+            Assert.All(volumes, v => Assert.NotNull(v.Protection));
+        }
+    }
+
+    [SystemFact]
     public void Installed_programs_can_be_listed() => Assert.NotEmpty(PcBackup.Programs(_registry));
 
     [SystemFact]
