@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>61 tweaks, nothing hidden</h2>
+        <h2>62 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -779,6 +779,8 @@ const CATALOG = [
     { id: "restartnotice", app: "Restart Notifications", appDesc: "Windows tells you when an update needs a restart",
       name: "Restart notifications", desc: "Windows shows a notification when an update needs a restart, so it does not come as a surprise.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "RestartNotificationsAllowed2", DW, "1", "deleted") ] },
+    { id: "windowsfeatures", app: "Windows Features", appDesc: "Adds or removes parts such as WSL, Sandbox or old .NET", interactive: true,
+      name: "Windows features", desc: "Turns optional parts of Windows on or off and says what each one is for: WSL, Windows Sandbox, Hyper-V, .NET Framework 3.5, Recall, SMB 1.0 and more.", tag: "Moderate", docs: null, note: "Uses DISM, which comes with Windows, and shows only what your edition has. Some parts are downloaded from Microsoft, and some changes need a restart. There is no Revert; open the tool again and flip the switch back." },
   ]},
   { app: "UI & Shell Tweaks", name: "UI and shell", open: true, items: [
     { id: "classicroclick", app: "Classic Right-Click Menu", appDesc: "Restores the full context menu (Win10)",
