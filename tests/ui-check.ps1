@@ -369,7 +369,8 @@ $close = Wait-For 'close button of This PC' {
 }
 $close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
-Click-Button 'Go to System & Performance'
+# By search, because the card can be below the visible part of its category.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('free up space')
 Click-Button 'Open Free Up Space'
 Wait-For 'the size of everything that is ticked' { Find-Named 'Delete * ?B' } 120 | Out-Null
 $caches = Wait-For 'checkbox of the browser caches' {
