@@ -38,6 +38,10 @@ start /wait KASPAR.exe --apply kaspar-profile.json
 
 `--revert` turns the same tweaks off again, `--reapply` turns on again what Windows turned off, for example in an update, `--revert-all` turns off everything that was turned on with KASPAR, for example before you uninstall it, `--export` saves a profile, `--list` shows all tweaks with their state and `--help` lists the presets, which work in place of a file. The exit code is 0 when everything worked, 1 when a tweak failed or was left as it is, and 2 when nothing was started.
 
+### After a Windows update
+
+Windows updates sometimes turn tweaks off again. KASPAR shows that when you open it. To hear about it without opening KASPAR, turn on "Tell me at sign-in when Windows reverts tweaks" in the Profile menu. The check runs once at sign-in without administrator rights, changes nothing and does not keep running.
+
 ## Documentation
 
 Full docs: https://tomandes.eu/KASPARDocs/

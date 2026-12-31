@@ -68,6 +68,8 @@ public sealed partial class MainPage : Page
         CategoriesList.ItemsSource = _categories;
         CategoryNav.ItemsSource = _categories;
 
+        RepairRevertCheck();
+
         Loaded += MainPage_Loaded;
     }
 
@@ -320,6 +322,67 @@ public sealed partial class MainPage : Page
 
     private void KeepReverted_Click(object sender, RoutedEventArgs e) =>
         StatusMessageText.Text = "Tweaks left as they are." + UpdateApplied(() => _applied.Remove(_reverted.Select(r => r.Script.Id)));
+
+    // ─── Check at sign-in ───────────────────────────────────────────────────
+
+    /// <summary>
+    /// The check runs as the user who signs in, and the list of enabled tweaks is in the files of the administrator whose
+    /// password was entered. That user cannot read it, so there would never be a message.
+    /// </summary>
+    private static bool CanCheckAtSignIn => SignedInUser.Other is null;
+
+    /// <summary>Read each time, because Task Manager and the Startup Apps tool can turn it off too.</summary>
+    private void ProfileMenu_Opening(object? sender, object e)
+    {
+        RevertCheckItem.IsEnabled = CanCheckAtSignIn;
+        try
+        {
+            RevertCheckItem.IsChecked = CanCheckAtSignIn && RevertCheck.IsOn(new SystemRegistry());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            RevertCheckItem.IsChecked = false;
+        }
+    }
+
+    private void RevertCheck_Click(object sender, RoutedEventArgs e)
+    {
+        // The click has changed the check mark already.
+        var turnOn = RevertCheckItem.IsChecked;
+        try
+        {
+            if (turnOn)
+            {
+                RevertCheck.TurnOn(new SystemRegistry(), Environment.ProcessPath!);
+            }
+            else
+            {
+                RevertCheck.TurnOff(new SystemRegistry());
+            }
+            StatusMessageText.Text = turnOn
+                ? "KASPAR looks at each sign-in whether Windows reverted tweaks, and says so. It does not keep running."
+                : "KASPAR no longer starts at sign-in.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            StatusMessageText.Text = $"Could not change the check at sign-in: {ex.Message}";
+        }
+    }
+
+    private static void RepairRevertCheck()
+    {
+        try
+        {
+            if (CanCheckAtSignIn)
+            {
+                RevertCheck.Repair(new SystemRegistry(), Environment.ProcessPath!, File.Exists);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Not worth a message at startup. The menu shows whether the check is on.
+        }
+    }
 
     // ─── Presets ────────────────────────────────────────────────────────────
 
