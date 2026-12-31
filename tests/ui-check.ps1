@@ -396,6 +396,22 @@ Save-Screenshot '34-drives'
     Find-Named 'Close' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
 }).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
+# A program that really crashed. Windows writes it down a moment later, and the tool only reads once.
+$crashing = Start-Process powershell.exe '-NoProfile -Command [Environment]::FailFast(''KASPAR UI check'')' -WindowStyle Hidden -PassThru
+Wait-For 'the crash in the event log' {
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000 } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Properties[0].Value -eq 'powershell.exe' }
+} 90 | Out-Null
+if (-not $crashing.HasExited) { $crashing.Kill() }
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('crash history')
+Click-Button 'Open Crash History'
+Wait-For 'the crashed program' { Find-Named 'powershell.exe' -AlsoOffscreen } 120 | Out-Null
+Wait-For 'how often it crashed' { Find-Named 'Crashed *, last on *' -AlsoOffscreen } | Out-Null
+Save-Screenshot '35-crash-history'
+(Wait-For 'close button of the crash history' {
+    Find-Named 'Close' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
+}).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('seconds')
 $onBefore = [int] (Wait-For 'summary before the right-click menu' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
 RightClick-Text 'Seconds in the Clock'
