@@ -718,6 +718,37 @@ Wait-For 'the button to restore' { Find-Named 'Restore (1)' } | Out-Null
 Save-Screenshot '27-restore'
 (Wait-For 'cancel button of the restore' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
+# An old version of a small program, so there is something to update. Only this one is ticked, the others would take long.
+$installer = Invoke-Appx '(Get-AppxPackage Microsoft.DesktopAppInstaller).InstallLocation'
+$winget = if ($installer) { Join-Path $installer 'winget.exe' }
+if ($winget -and (Test-Path $winget)) {
+    & $winget install --id jqlang.jq --exact --version 1.7.1 --silent --accept-package-agreements --accept-source-agreements | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "winget could not install the old version (code $LASTEXITCODE)." }
+    $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('update programs')
+    Click-Button 'Open Update Programs'
+    $box = Wait-For 'the old program in the list' {
+        Find-Named 'jq*' -AlsoOffscreen |
+            Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+    } 180
+    Save-Screenshot '33-update-programs'
+    # With a single update there is no box for all of them.
+    $all = Find-Named 'All programs' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+    if ($all) {
+        $all = $all.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+        # If some were not ticked, the first click ticks them.
+        for ($i = 0; $i -lt 2 -and $all.Current.ToggleState -ne 'Off'; $i++) { $all.Toggle(); Start-Sleep -Seconds 1 }
+        if ($all.Current.ToggleState -ne 'Off') { throw 'The box for all programs does not untick them.' }
+        $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    }
+    Click-Button 'Update (1)'
+    Click-Button 'Done - Close' -seconds 180
+    Wait-For 'the update in the status line' { Find-Named 'Update Programs: updated jq*' } | Out-Null
+    $versions = & $winget list --id jqlang.jq --exact --accept-source-agreements | Out-String
+    if ($versions -match '1\.7\.1') { throw 'The program still has its old version.' }
+    & $winget uninstall --id jqlang.jq --exact --silent --accept-source-agreements | Out-Null
+} else { Write-Warning 'This machine has no winget, so updating programs is not checked.' }
+
 # The account window stays open and says what is wrong. Nothing is created here, SystemTests.cs does that.
 # Searched for, because its card is below the visible part of the category.
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('local account')
