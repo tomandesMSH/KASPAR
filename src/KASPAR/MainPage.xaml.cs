@@ -31,6 +31,8 @@ public sealed partial class MainPage : Page
     /// <summary>The tweaks the last run turned on, for the Undo button.</summary>
     private List<ScriptDefinition> _undo = [];
     private readonly ActionQueue _actions;
+    /// <summary>The category that was clicked last in the sidebar.</summary>
+    private CategoryViewModel? _scrollTarget;
 
     public MainPage()
     {
@@ -212,14 +214,15 @@ public sealed partial class MainPage : Page
     }
 
     /// <summary>Opens a category and scrolls to it. A filter that hides the whole category is turned off.</summary>
-    private void CategoryNav_Click(object sender, RoutedEventArgs e)
+    private async void CategoryNav_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: CategoryViewModel category })
         {
             return;
         }
 
-        if (!category.HasVisibleScripts)
+        var endsFilter = !category.HasVisibleScripts;
+        if (endsFilter)
         {
             OnlyOnToggle.IsChecked = false;
             SearchBox.Text = "";
@@ -229,9 +232,41 @@ public sealed partial class MainPage : Page
         }
         category.IsExpanded = true;
         CategoriesList.UpdateLayout();
-        (CategoriesList.ContainerFromItem(category) as FrameworkElement)?.StartBringIntoView(
-            new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = true });
+        if (CategoriesList.ContainerFromItem(category) is not FrameworkElement header)
+        {
+            return;
+        }
+
+        _scrollTarget = category;
+        var place = PlaceInList(header);
+        ScrollToTop(header, animate: true);
+        // After a filter the cards above come back over several layout passes and push the category down again.
+        for (var i = 0; i < 10; i++)
+        {
+            await Task.Delay(100);
+            if (_scrollTarget != category)
+            {
+                return; // Another category was clicked, and that click does the scrolling now.
+            }
+            if (PlaceInList(header) is var now && now != place)
+            {
+                place = now;
+                ScrollToTop(header, animate: false);
+            }
+        }
+        if (endsFilter && header.TransformToVisual(CardsScroller).TransformPoint(default).Y is var top
+            && (top < 0 || top >= CardsScroller.ActualHeight))
+        {
+            ScrollToTop(header, animate: false);
+        }
     }
+
+    /// <summary>Changes when cards above or below the category appear, but not when the user scrolls.</summary>
+    private (double Top, double ListHeight) PlaceInList(FrameworkElement header) =>
+        (header.TransformToVisual(CategoriesList).TransformPoint(default).Y, CategoriesList.ActualHeight);
+
+    private static void ScrollToTop(FrameworkElement header, bool animate) => header.StartBringIntoView(
+        new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = animate });
 
     private void SearchAccelerator_Invoked(
         Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
