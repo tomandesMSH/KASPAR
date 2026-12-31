@@ -836,6 +836,19 @@ Wait-For 'the problem with the passwords' { Find-Named 'The two passwords are no
 Save-Screenshot '22-local-account'
 (Wait-For 'cancel button of the account' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
+# The check at sign-in is an entry in the registry. The check itself is further down, when this window is closed.
+$checkItem = 'Tell me at sign-in when Windows reverts tweaks'
+Click-Button 'Profile'
+$toggle = Wait-For 'the check at sign-in in the menu' {
+    Find-Named $checkItem | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.MenuItem' } | Select-Object -First 1
+}
+Save-Screenshot '38-check-at-sign-in'
+$toggle.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Wait-For 'the check in the status line' { Find-Named 'KASPAR looks at each sign-in*' } | Out-Null
+$checkCommand = (Get-ItemProperty "$currentVersion\Run").KASPAR
+if ($checkCommand -notlike '"*\KASPAR.exe" --check-reverted') { throw "The entry for the sign-in is wrong: $checkCommand" }
+Start-Sleep -Seconds 1 # the menu closes with an animation
+
 # Only looked at here. The command line further down turns everything off.
 Click-Button 'Profile'
 Click-Button 'Turn off what KASPAR turned on...' 'MenuItem'
@@ -877,6 +890,25 @@ Run-Command "--apply `"$commandProfile`"" 0 | Out-Null
 if ((Run-Command '--list' 0) -notmatch '(?m)^On +detailedsd ') { throw 'The command line did not turn the tweak on.' }
 # Turned off behind the back of KASPAR, the way an update of Windows does it.
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'VerboseStatus' 0 -Type DWord
+# The check at sign-in says so once, and only opens KASPAR if the user wants it.
+$check = Start-Process $App '--check-reverted' -PassThru
+$deadline = (Get-Date).AddSeconds(30)
+do {
+    Start-Sleep -Milliseconds 500
+    if ($check.HasExited) { throw 'The check at sign-in found nothing.' }
+    $ofCheck = [System.Windows.Automation.PropertyCondition]::new($automation::ProcessIdProperty, $check.Id)
+    $message = $automation::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $ofCheck)
+    $parts = if ($message) { @($message.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition)) } else { @() }
+    $no = $parts | Where-Object { $_.Current.AutomationId -eq '7' } | Select-Object -First 1 # IDNO
+} until ($no -or (Get-Date) -gt $deadline)
+Save-Screenshot '39-message-at-sign-in'
+if (-not $no) { throw 'The check at sign-in shows no message.' }
+if (-not ($parts | Where-Object { $_.Current.Name -like '*Detailed Shutdown*' })) { throw 'The message does not name the tweak.' }
+$no.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+if (-not $check.WaitForExit(15000)) { throw 'The check at sign-in keeps running.' }
+$check = Start-Process $App '--check-reverted' -PassThru
+if (-not $check.WaitForExit(30000)) { $check.Kill(); throw 'The check at sign-in says the same thing twice.' }
+Write-Host 'OK: the check at sign-in says once that a tweak was reverted'
 if ((Run-Command '--reapply' 0) -notlike '*Detailed Shutdown: turned on again*') { throw 'The command line did not turn the tweak on again.' }
 if ((Run-Command '--list' 0) -notmatch '(?m)^On +detailedsd ') { throw 'The tweak is not on again.' }
 Run-Command "--revert `"$commandProfile`"" 0 | Out-Null
