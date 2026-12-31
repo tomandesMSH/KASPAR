@@ -280,7 +280,14 @@ public sealed partial class MainPage : Page
     /// <summary>Updates the banner's list. Only startup opens the banner; later calls can just shrink or close it.</summary>
     private void UpdateRevertedBar()
     {
-        _reverted = _applied.FindReverted(_allCards.Select(c => c.Definition), _registry);
+        try
+        {
+            _reverted = _applied.FindReverted(_allCards.Select(c => c.Definition), _registry);
+        }
+        catch (IOException)
+        {
+            _reverted = []; // The banner is only a hint, and the next change says that the list cannot be read.
+        }
         RevertedBar.Title = _reverted.Count == 1 ? "Windows reverted 1 tweak" : $"Windows reverted {_reverted.Count} tweaks";
         RevertedList.Text = string.Join("\n", _reverted.Select(r => $"{r.Script.Name} (turned on in build {r.AppliedOnBuild})"))
             + $"\nCurrent Windows build: {WindowsBuild.Current(_registry)}";

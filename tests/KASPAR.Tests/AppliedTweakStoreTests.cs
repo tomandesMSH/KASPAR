@@ -60,6 +60,21 @@ public sealed class AppliedTweakStoreTests : IDisposable
         Assert.Single(Reverted(new AppliedTweakStore(FilePath), Script("a", TweakState.Off)));
     }
 
+    /// <summary>A folder in place of the file cannot be read either, on every system and for every user.</summary>
+    [Fact]
+    public void A_list_that_cannot_be_read_is_not_replaced()
+    {
+        Directory.CreateDirectory(FilePath);
+        var store = new AppliedTweakStore(FilePath);
+        Assert.Throws<IOException>(() => store.Add(["new"], "2"));
+        Assert.Throws<IOException>(() => Reverted(store, Script("new", TweakState.Off)));
+
+        Directory.Delete(FilePath);
+        File.WriteAllText(FilePath, """{ "old": "1" }""");
+        store.Add(["new"], "2");
+        Assert.Equal(["old@1", "new@2"], Reverted(new AppliedTweakStore(FilePath), Script("old", TweakState.Off), Script("new", TweakState.Off)));
+    }
+
     [Fact]
     public void Build_includes_the_update_revision()
     {

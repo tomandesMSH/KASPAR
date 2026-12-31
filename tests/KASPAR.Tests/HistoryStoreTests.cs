@@ -64,6 +64,21 @@ public sealed class HistoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void Entries_that_cannot_be_read_are_not_replaced()
+    {
+        // A folder in place of the file cannot be read either.
+        Directory.CreateDirectory(FilePath);
+        var store = new HistoryStore(FilePath);
+        store.Add("new", "Run", new ScriptResult(true, ""));
+        Assert.Single(store.Entries);
+
+        Directory.Delete(FilePath);
+        File.WriteAllText(FilePath, """[{ "Time": "2026-01-01T00:00:00+00:00", "Name": "old", "Action": "Run", "Success": true, "Message": "" }]""");
+        store.Add("newer", "Run", new ScriptResult(true, ""));
+        Assert.Equal(["old"], new HistoryStore(FilePath).Entries.Select(e => e.Name));
+    }
+
+    [Fact]
     public void Keeps_working_when_the_file_cannot_be_written()
     {
         Directory.CreateDirectory(_dir);
