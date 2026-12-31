@@ -551,7 +551,7 @@ Start-Sleep -Seconds 1 # until all cards are back, or the page scrolls to where 
 function Select-Dns([string] $name) {
     Click-Button 'Open DNS Servers'
     $radio = Wait-For "choice '$name'" {
-        Find-Named $name |
+        Find-Named $name -AlsoOffscreen |
             Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.RadioButton' } | Select-Object -First 1
     }
     $radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
@@ -569,7 +569,13 @@ Start-Sleep -Seconds 2
 # If the second click only came when the dialog was there already, it counts as a new one.
 $again = & $cancel
 if ($again) { $again.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Get-DnsBox {
+    Wait-For 'the box for encrypted lookups' {
+        Find-Named 'Encrypt the lookups (DNS over HTTPS)' -AlsoOffscreen | Where-Object { $_.Current.IsEnabled } | Select-Object -First 1
+    } 90
+}
 Select-Dns 'Cloudflare'
+(Get-DnsBox).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
 Click-Button 'Compare speed'
 Wait-For 'the end of the speed test' {
     Find-Named 'Compare speed' | Where-Object { $_.Current.IsEnabled } | Select-Object -First 1
@@ -578,11 +584,36 @@ Save-Screenshot '19-dns-servers'
 Click-Button 'Apply'
 Click-Button 'Done - Close'
 $dnsResult = Wait-For 'the DNS result in the status line' { Find-Named 'DNS Servers*: *' | Select-Object -First 1 }
-if ($dnsResult.Current.Name -like '*does not answer on this network*') {
+if ($dnsResult.Current.Name -like '*does not answer*on this network*') {
     Write-Warning 'The network of this machine blocks other DNS servers, so changing them is not checked.'
 } else {
-    if ($dnsResult.Current.Name -notlike 'DNS Servers: Cloudflare is now used for *') { throw $dnsResult.Current.Name }
+    if ($dnsResult.Current.Name -notlike 'DNS Servers: Cloudflare is now used for *; lookups are encrypted') { throw $dnsResult.Current.Name }
+    if (-not (Get-DnsClientDohServerAddress -ServerAddress 1.1.1.1).AutoUpgrade) { throw 'Windows does not encrypt the lookups.' }
     if ((Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses -notcontains '1.1.1.1') { throw 'Windows does not use the new servers.' }
+    # Only the encryption changes, the servers stay.
+    Click-Button 'Open DNS Servers'
+    $toggle = (Get-DnsBox).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    if ($toggle.Current.ToggleState -ne 'On') { throw 'The DNS tool does not show that lookups are encrypted.' }
+    $toggle.Toggle()
+    Start-Sleep -Seconds 1
+    Click-Button 'Apply'
+    Click-Button 'Done - Close'
+    Wait-For 'the end of the encryption in the status line' { Find-Named 'DNS Servers: *; lookups are no longer encrypted' } | Out-Null
+    if ((Get-DnsClientDohServerAddress -ServerAddress 1.1.1.1).AutoUpgrade) { throw 'Windows still encrypts the lookups.' }
+
+    # An address no provider in the list has first, so that Windows really gets what was typed.
+    Select-Dns 'Your own servers'
+    $box = Wait-For 'the box for own servers' { Find-Named 'Addresses of your own servers' -AlsoOffscreen | Select-Object -First 1 }
+    $value = $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $value.SetValue('1.1')
+    Wait-For 'the hint about a wrong address' { Find-Named '1.1 is not an IP address.' -AlsoOffscreen } | Out-Null
+    $value.SetValue('9.9.9.10, 1.1.1.1')
+    Start-Sleep -Seconds 1
+    Save-Screenshot '31-own-dns-servers'
+    Click-Button 'Apply'
+    Click-Button 'Done - Close'
+    Wait-For 'own servers in the status line' { Find-Named 'DNS Servers: Your own servers are now used for *' } | Out-Null
+    if ((Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses -notcontains '9.9.9.10') { throw 'Windows does not use the typed servers.' }
     Select-Dns 'Automatic'
     Click-Button 'Apply'
     Click-Button 'Done - Close'
