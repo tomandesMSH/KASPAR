@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>66 tweaks, nothing hidden</h2>
+        <h2>67 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -858,6 +858,8 @@ const CATALOG = [
       name: "Background services", desc: "Turns off services of Windows that not everybody needs and says what you lose with each one: telemetry, error reporting, location, Xbox, fax, Remote Registry, the search index and more.", tag: "Moderate", docs: null, note: "Shows only well-known services that your Windows has. There is no Revert; open the tool again and flip the switch back, and the service starts the way it did before. A big Windows update can turn some of them on again." },
     { id: "freeupspace", app: "Free Up Space", appDesc: "Shows and deletes temporary files, old updates and more", interactive: true,
       name: "Free up space", desc: "Shows how much space temporary files, old update downloads, browser and graphics caches, crash reports and the Recycle Bin take, and deletes what you tick.", tag: "Moderate", docs: null, note: "Deletes temporary files older than a day and update downloads older than a week. Of browsers only the cache is deleted, not cookies, passwords or history. Files in use are skipped and links are not followed. Deleted files cannot be restored." },
+    { id: "spaceusage", app: "What Uses My Space", appDesc: "Finds the folders and files that fill up your drive", interactive: true,
+      name: "What uses my space", desc: "Adds up every folder of a drive and lists the largest folders and files, with a line about well-known ones such as hiberfil.sys, WinSxS or the virtual drives of WSL and Docker.", tag: "Safe", docs: null, note: "Only reads names and sizes and changes nothing. Looking at a full drive can take some minutes. Files that are only in OneDrive do not count, because they take no space here. The Windows folder looks larger than it is, because Windows lists many files twice." },
     { id: "drives", app: "Drives & BitLocker", appDesc: "Shows failing or worn drives and your recovery keys", interactive: true,
       name: "Drives and BitLocker", desc: "Shows whether a drive is about to fail, how worn and warm it is, and which drives Windows has encrypted, with the recovery keys to copy.", tag: "Safe", docs: null, note: "Only reads and changes nothing. Newer PCs often encrypt their drives without asking, and without the recovery key all files can be lost. Keep the key outside of the PC. Back Up for Reinstall can save it too. Not every drive tells its temperature and wear." },
     { id: "crashes", app: "Crash History", appDesc: "Why Windows or a program crashed, and what may help", interactive: true,
