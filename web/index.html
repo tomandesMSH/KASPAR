@@ -761,6 +761,8 @@ const CATALOG = [
   { app: "Apps & Updates", name: "Apps and updates", open: true, items: [
     { id: "uninstallapps", app: "Uninstall Apps", appDesc: "Removes apps that came with Windows or from the Store", interactive: true,
       name: "Uninstall apps", desc: "Lists the apps that came with Windows or from the Microsoft Store and removes the ones you tick, several at once.", tag: "Moderate", docs: null, note: "Uses the same Windows function as Settings, for your account only or, if you tick it, for all accounts, so that new ones do not get the app either. Settings and data of the app are deleted too. Apps that Windows or other programs need, such as the Store, are not listed." },
+    { id: "updateprograms", app: "Update Programs", appDesc: "Finds new versions of your programs and installs them", interactive: true,
+      name: "Update programs", desc: "Lists your programs that have a newer version and updates the ones you leave ticked, one after another.", tag: "Safe", docs: null, note: "Uses winget, the package manager that comes with Windows 11 and current versions of Windows 10. It does not know every program. Some, such as Discord, update themselves and are not ticked at first. An open program may be closed for its update, so save your work first." },
     { id: "suggestedapps", app: "No Suggested App Installs", appDesc: "Stops Windows from installing promoted apps by itself",
       name: "No suggested app installs", desc: "Stops Windows from adding promoted apps to Start by itself. Apps that are already there stay.", tag: "Safe", docs: null, writes: [
       r(HKCU, CDM, "SilentInstalledAppsEnabled", DW, "0", "1") ] },
