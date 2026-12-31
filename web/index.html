@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>54 tweaks, nothing hidden</h2>
+        <h2>61 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -697,8 +697,9 @@ const CATALOG = [
       r(HKCU, CDM, "SubscribedContent-353694Enabled", DW, "0", "1"),
       r(HKLM, "Software\\Policies\\Microsoft\\Windows\\DataCollection", "AllowTelemetry", DW, "0", "deleted") ] },
     { id: "startads", app: "Remove Start Menu Ads", appDesc: "Remove sponsored app suggestions in Start menu",
-      name: "Remove Start menu ads", desc: "Removes sponsored app suggestions from the Start menu.", tag: "Safe", docs: "startads", writes: [
-      r(HKCU, CDM, "SystemPaneSuggestionsEnabled", DW, "0", "1") ] },
+      name: "Remove Start menu ads", desc: "Removes sponsored app suggestions from the Start menu, and the recommended tips and new apps of Windows 11.", tag: "Safe", docs: "startads", writes: [
+      r(HKCU, CDM, "SystemPaneSuggestionsEnabled", DW, "0", "1"),
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_IrisRecommendations", DW, "0", "deleted") ] },
     { id: "disabledynsrch", app: "Disable Dynamic Search", appDesc: "Disables News/Articles in Start and Search",
       name: "Disable dynamic search", desc: "Takes news and articles out of Start and Search.", tag: "Safe", docs: "disabledynamicsearch", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", DW, "0", "1") ] },
@@ -710,6 +711,30 @@ const CATALOG = [
       name: "Disable setup reminders", desc: "Stops the tips and the “finish setting up your PC” screens that come back after updates.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", DW, "0", "deleted"),
       r(HKCU, CDM, "SubscribedContent-338389Enabled", DW, "0", "1") ] },
+    { id: "explorerads", app: "Remove File Explorer Ads", appDesc: "No offers for OneDrive and the like in File Explorer",
+      name: "Remove File Explorer ads", desc: "Hides the offers for OneDrive and other Microsoft services in File Explorer. Windows calls them sync provider notifications, so some messages about OneDrive itself go too.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowSyncProviderNotifications", DW, "0", "deleted") ] },
+    { id: "feedback", app: "No Feedback Requests", appDesc: "Windows no longer asks for your opinion",
+      name: "No feedback requests", desc: "Uses the Windows policy that stops the notifications asking for your feedback.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\DataCollection", "DoNotShowFeedbackNotifications", DW, "1", "deleted") ] },
+    { id: "activityhistory", app: "Disable Activity History", appDesc: "Windows no longer records what you open",
+      name: "Disable activity history", desc: "Uses the Windows policies that stop it from recording the apps, files and websites you open and from sending that to Microsoft.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\System", "EnableActivityFeed", DW, "0", "deleted"),
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\System", "PublishUserActivities", DW, "0", "deleted"),
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\System", "UploadUserActivities", DW, "0", "deleted") ] },
+    { id: "languagelist", app: "Hide Language List", appDesc: "Turns off the Windows setting that shows it to websites",
+      name: "Hide language list", desc: "Turns off the Windows setting that lets websites read your list of languages. Some may open in another language. Browsers with a language setting of their own still send that one.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Control Panel\\International\\User Profile", "HttpAcceptLanguageOptOut", DW, "1", "deleted") ] },
+    { id: "apptracking", app: "Don't Track App Launches", appDesc: "Also empties the most used apps in Start",
+      name: "Don’t track app launches", desc: "Windows no longer keeps track of which apps you start. The list of most used apps in Start stays empty then.", tag: "Moderate", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_TrackProgs", DW, "0", "deleted") ] },
+    { id: "typinghistory", app: "No Typing Dictionary", appDesc: "Windows no longer learns from what you type or write",
+      name: "No typing dictionary", desc: "Windows no longer collects your words and handwriting for a personal dictionary. Suggestions while typing may get worse.", tag: "Moderate", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\InputPersonalization", "RestrictImplicitTextCollection", DW, "1", "0"),
+      r(HKCU, "Software\\Microsoft\\InputPersonalization", "RestrictImplicitInkCollection", DW, "1", "0") ] },
+    { id: "onlinespeech", app: "Disable Online Speech", appDesc: "Your voice is not sent to Microsoft; no voice typing",
+      name: "Disable online speech recognition", desc: "Stops Windows from sending your voice to Microsoft to turn it into text. Voice typing with Win+H does not work then.", tag: "Moderate", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy", "HasAccepted", DW, "0", "deleted") ] },
     { id: "recall", app: "Disable Recall Snapshots", appDesc: "Stops Recall from saving pictures of your screen",
       name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", DW, "1", "deleted") ] },
