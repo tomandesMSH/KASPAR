@@ -12,6 +12,7 @@ namespace KASPAR.Tests;
 /// skipped unless KASPAR_SYSTEM_TESTS is 1. The build workflow sets it on its throwaway machine.
 /// </summary>
 [Trait("Category", "System")]
+[Collection(ChangesWindows.Name)]
 public sealed class SystemTests : IDisposable
 {
     private const string DataCollection = @"Software\Policies\Microsoft\Windows\DataCollection";
@@ -393,6 +394,15 @@ public sealed class SystemTests : IDisposable
         Assert.Equal(0, process.ExitCode);
         return output;
     }
+}
+
+/// <summary>
+/// The classes that install, stop or repair parts of Windows. Together in one collection, because xUnit runs others at the
+/// same time, and DISM may wait forever if a test stops Windows Update in between.
+/// </summary>
+internal static class ChangesWindows
+{
+    public const string Name = "Changes Windows";
 }
 
 internal static class SystemTestSwitch

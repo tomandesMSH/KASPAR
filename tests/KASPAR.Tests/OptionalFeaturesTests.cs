@@ -3,6 +3,7 @@ using Xunit;
 
 namespace KASPAR.Tests;
 
+[Collection(ChangesWindows.Name)]
 public sealed class OptionalFeaturesTests
 {
     private const string Output = """
