@@ -631,6 +631,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "crashes",
+                    Name = "Crash History",
+                    Description = "Why Windows or a program crashed, and what may help",
+                    Tag = ScriptTag.Safe,
+                    Dialog = CrashHistoryDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "devsetupregion",
                     Name = "Device Setup Region",
                     Description = "Bypass region-locked Windows features",

@@ -400,6 +400,26 @@ public sealed class SystemTests : IDisposable
     }
 
     [SystemFact]
+    public void A_program_that_crashed_is_in_the_crash_history()
+    {
+        // Ends PowerShell the way a real crash does.
+        SystemCommand.Run(@"WindowsPowerShell\v1.0\powershell.exe",
+            "-NoProfile -Command [Environment]::FailFast('KASPAR test')", TimeSpan.FromMinutes(1));
+
+        // Windows writes it down a moment later.
+        CrashEntry? crash = null;
+        for (var second = 0; second < 60 && crash is null; second++)
+        {
+            Thread.Sleep(1000);
+            crash = CrashHistory.Read().Programs.FirstOrDefault(p => p.Title.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase));
+        }
+
+        Assert.NotNull(crash);
+        Assert.StartsWith("Crashed", crash.Happened);
+        Assert.InRange(crash.Last, DateTime.Now.AddMinutes(-10), DateTime.Now.AddMinutes(1));
+    }
+
+    [SystemFact]
     public void Installed_programs_can_be_listed() => Assert.NotEmpty(PcBackup.Programs(_registry));
 
     [SystemFact]

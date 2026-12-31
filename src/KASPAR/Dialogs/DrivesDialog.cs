@@ -124,7 +124,7 @@ internal static class DrivesDialog
         return row;
     }
 
-    private static StackPanel Row(string name, params string[] lines)
+    internal static StackPanel Row(string name, params string[] lines)
     {
         var row = new StackPanel { Children = { Heading(name) } };
         foreach (var line in lines.Where(l => l.Length > 0))
@@ -134,9 +134,9 @@ internal static class DrivesDialog
         return row;
     }
 
-    private static TextBlock Heading(string text) =>
+    internal static TextBlock Heading(string text) =>
         new() { Text = text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
 
-    private static TextBlock Note(string text) =>
+    internal static TextBlock Note(string text) =>
         new() { Text = text, FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
 }
