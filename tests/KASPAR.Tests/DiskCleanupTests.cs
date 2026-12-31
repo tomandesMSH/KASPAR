@@ -17,7 +17,8 @@ public sealed class DiskCleanupTests : IDisposable
 
     private string Create(string path, int size, int daysOld)
     {
-        var file = Path.Combine(_root, path);
+        // With the separators of the system, as Windows lists files: SafeDelete does not take others.
+        var file = Path.GetFullPath(Path.Combine(_root, path));
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllBytes(file, new byte[size]);
         Age(new FileInfo(file), daysOld);
