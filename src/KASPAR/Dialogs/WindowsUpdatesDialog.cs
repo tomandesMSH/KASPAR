@@ -18,12 +18,12 @@ internal static class WindowsUpdatesDialog
         var registry = new SystemRegistry();
         DateTimeOffset? pausedUntil;
         WindowsVersion? installed;
-        string? lockedRelease;
+        WindowsVersion? locked;
         try
         {
             pausedUntil = WindowsUpdates.PausedUntil(registry, DateTimeOffset.Now);
             installed = WindowsUpdates.Installed(registry, WindowsBuild.Number);
-            lockedRelease = WindowsUpdates.LockedRelease(registry);
+            locked = WindowsUpdates.Locked(registry);
         }
         catch (Exception ex)
         {
@@ -42,16 +42,26 @@ internal static class WindowsUpdatesDialog
         });
         buttons.ForEach(content.Children.Add);
 
-        var isLocked = installed is not null && lockedRelease == installed.Release;
+        var isLocked = locked is not null && WindowsUpdates.IsFor(locked, installed);
         var stay = new CheckBox { IsChecked = isLocked, Margin = new Thickness(0, 8, 0, 0) };
         if (installed is not null)
         {
             stay.Content = WithDescription($"Stay on {installed}",
                 "Monthly updates still come, but not the next yearly version, for as long as Microsoft supports this one. "
-                + "Made for Windows Pro; Windows Home may ignore it."
-                + (lockedRelease is null || isLocked ? "" : $" At the moment a policy asks for {lockedRelease}."));
+                + "Made for Windows Pro; Windows Home may ignore it.");
             AutomationProperties.SetName(stay, $"Stay on {installed}");
             content.Children.Add(stay);
+        }
+
+        // Left from before Windows was upgraded by hand, or set by somebody else.
+        var other = isLocked ? null : locked;
+        var keepOther = new CheckBox { IsChecked = other is not null };
+        if (other is not null)
+        {
+            keepOther.Content = WithDescription($"Keep the policy for {other}",
+                "It asks for a version that is not the installed one, and can hold back yearly versions. Untick it to remove it.");
+            AutomationProperties.SetName(keepOther, $"Keep the policy for {other}");
+            content.Children.Add(keepOther);
         }
 
         var dialog = new ContentDialog
@@ -64,10 +74,18 @@ internal static class WindowsUpdatesDialog
             DefaultButton = ContentDialogButton.Close,
         };
         Choice Chosen() => choices[Math.Max(0, buttons.FindIndex(b => b.IsChecked == true))];
-        void Update() => dialog.IsPrimaryButtonEnabled = Chosen().Change is not null || stay.IsChecked != isLocked;
+        bool RemovesOther() => other is not null && keepOther.IsChecked != true;
+        void Update()
+        {
+            // Windows only takes one version, so staying on this one replaces the other.
+            keepOther.IsEnabled = stay.IsChecked != true;
+            dialog.IsPrimaryButtonEnabled = Chosen().Change is not null || stay.IsChecked != isLocked || RemovesOther();
+        }
         buttons.ForEach(b => b.Checked += (_, _) => Update());
         stay.Checked += (_, _) => Update();
         stay.Unchecked += (_, _) => Update();
+        keepOther.Checked += (_, _) => Update();
+        keepOther.Unchecked += (_, _) => Update();
         Update();
 
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
@@ -82,18 +100,18 @@ internal static class WindowsUpdatesDialog
             {
                 done.Add(change());
             }
-            if (installed is not null && stay.IsChecked != isLocked)
+            if (installed is not null && stay.IsChecked == true && !isLocked)
             {
-                if (isLocked)
-                {
-                    WindowsUpdates.Unlock(installed, registry, OriginalValueStore.Default);
-                    done.Add("Windows may move to a newer version again");
-                }
-                else
-                {
-                    WindowsUpdates.Lock(installed, registry, OriginalValueStore.Default);
-                    done.Add($"Windows stays on {installed}");
-                }
+                WindowsUpdates.Lock(installed, registry, OriginalValueStore.Default);
+                done.Add($"Windows stays on {installed}");
+            }
+            else if (locked is not null && (isLocked ? stay.IsChecked != true : RemovesOther()))
+            {
+                WindowsUpdates.Unlock(locked, registry, OriginalValueStore.Default);
+                // A policy from before KASPAR comes back.
+                done.Add(WindowsUpdates.Locked(registry) is { } before
+                    ? $"the policy for {before} from before is back"
+                    : "Windows may move to a newer version again");
             }
             return new ScriptResult(true, string.Join("; ", done));
         }

@@ -6,7 +6,7 @@ namespace KASPAR.Services.Tweaks;
 /// <summary>A version of Windows the way its update policies name it, for example "Windows 11" and "24H2".</summary>
 internal sealed record WindowsVersion(string Product, string Release)
 {
-    public override string ToString() => $"{Product} {Release}";
+    public override string ToString() => $"{Product} {Release}".Trim();
 }
 
 /// <summary>Pauses Windows Update, and keeps Windows from moving to its next yearly version.</summary>
@@ -89,11 +89,19 @@ internal static class WindowsUpdates
             ? new WindowsVersion(build >= WindowsBuild.Windows11 ? "Windows 11" : "Windows 10", release)
             : null;
 
-    /// <summary>The release Windows has to stay on, for example "24H2", or null if it may move on.</summary>
-    public static string? LockedRelease(IRegistryReader registry) =>
+    /// <summary>
+    /// The version Windows has to stay on, or null if it may move on. The product is empty if the policy does not name one.
+    /// It is not always the installed one: the policy also stays when Windows is upgraded by hand.
+    /// </summary>
+    public static WindowsVersion? Locked(IRegistryReader registry) =>
         registry.ReadValue(RegistryHive.LocalMachine, PolicyPath, "TargetReleaseVersion") is 1
-            ? registry.ReadValue(RegistryHive.LocalMachine, PolicyPath, "TargetReleaseVersionInfo") as string
+        && registry.ReadValue(RegistryHive.LocalMachine, PolicyPath, "TargetReleaseVersionInfo") is string { Length: > 0 } release
+            ? new WindowsVersion(registry.ReadValue(RegistryHive.LocalMachine, PolicyPath, "ProductVersion") as string ?? "", release)
             : null;
+
+    /// <summary>Whether the policy means this version. Windows 10 and 11 both have a 22H2, so the release is not enough.</summary>
+    public static bool IsFor(WindowsVersion locked, WindowsVersion? installed) =>
+        locked.Release == installed?.Release && (locked.Product.Length == 0 || locked.Product == installed.Product);
 
     /// <summary>The policy "Select the target Feature Update version".</summary>
     private static RegistryTweak VersionLock(WindowsVersion version) => new(
@@ -111,6 +119,7 @@ internal static class WindowsUpdates
         VersionLock(version).Apply(registry, originals);
     }
 
+    /// <param name="version">From <see cref="Locked"/>, so that a policy KASPAR did not set is removed too.</param>
     public static void Unlock(WindowsVersion version, IRegistry registry, OriginalValueStore originals) =>
         VersionLock(version).Revert(registry, originals);
 }
