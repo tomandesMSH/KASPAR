@@ -176,7 +176,7 @@ public sealed class PcBackupTests : IDisposable
     [Fact]
     public void Passwords_are_only_saved_when_asked_for()
     {
-        var wifi = Assert.Single(PcBackup.ToSave(new FakeRegistry()), p => !p.Suggested);
-        Assert.Contains("passwords", wifi.Name);
+        var secrets = PcBackup.ToSave(new FakeRegistry()).Where(p => !p.Suggested).Select(p => p.Name);
+        Assert.Equal(["Wi-Fi networks and passwords", "BitLocker recovery keys"], secrets);
     }
 }

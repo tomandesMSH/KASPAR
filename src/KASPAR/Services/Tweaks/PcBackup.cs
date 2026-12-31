@@ -29,6 +29,7 @@ internal static partial class PcBackup
     private const string WifiFolder = "Wi-Fi";
     private const string ProgramsFile = "Programs.txt";
     private const string WingetFile = "winget.json";
+    private const string RecoveryKeysFile = "BitLocker recovery keys.txt";
     private const string ProfileFile = "kaspar-profile.json";
 
     // Exit codes of pnputil.exe.
@@ -49,6 +50,8 @@ internal static partial class PcBackup
             (folder, _) => SaveProfile(folder, registry)),
         new("Wi-Fi networks and passwords", "Not encrypted: anyone who can open the folder can read the passwords", false,
             (folder, _) => SaveWifi(folder, RunTool)),
+        new("BitLocker recovery keys", "Open encrypted drives if Windows asks for a key. Anyone who can open the folder can read them", false,
+            (folder, _) => SaveRecoveryKeys(folder, Drives.Read().Volumes)),
     ];
 
     /// <summary>What can be put back from this folder; none if it is not a backup.</summary>
@@ -189,6 +192,31 @@ internal static partial class PcBackup
         return added == files.Length
             ? new BackupOutcome($"{added} Wi-Fi network(s) added")
             : throw new InvalidOperationException($"{added} of {files.Length} Wi-Fi networks were added. Is Wi-Fi turned on?");
+    }
+
+    // ─── BitLocker ──────────────────────────────────────────────────────────
+
+    /// <summary>Not for Restore: Windows asks for a key itself, and the user types it in.</summary>
+    internal static BackupOutcome SaveRecoveryKeys(string folder, IReadOnlyList<EncryptedVolume>? volumes)
+    {
+        if (volumes is null)
+        {
+            throw new InvalidOperationException("Windows did not say whether the drives are encrypted");
+        }
+        if (Drives.KeysToText(volumes, DateTime.Now) is { } text)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, RecoveryKeysFile), text);
+        }
+        var saved = volumes.Sum(v => v.UsableKeys.Count);
+        // Somebody who relies on this file has to know which drive it does not open.
+        var missing = volumes.Where(v => v.NeedsKey && v.UsableKeys.Count == 0)
+            .Select(v => $"{v.Name} {(v.IsLocked ? "is locked" : "has no recovery key")}").ToList();
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException($"{string.Join(", ", missing)}; {saved} recovery key(s) were saved");
+        }
+        return new BackupOutcome(saved == 0 ? "no drive needs a recovery key" : $"{saved} recovery key(s) saved");
     }
 
     // ─── Lists ──────────────────────────────────────────────────────────────
