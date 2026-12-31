@@ -668,35 +668,25 @@ public sealed partial class MainPage : Page
         {
             var s = toRevert[i];
             dialog.AddLog($"Reverting: {s.Name}...", RunProgressDialog.LineStyle.Running);
-            try
+            var runTask = ScriptRunner.RunTweakAsync(s.Revert!);
+            // Longer than the 15 s + 4 s the classic menu tweak may spend waiting for Explorer to close and come back.
+            if (await Task.WhenAny(runTask, Task.Delay(TimeSpan.FromSeconds(20))) != runTask)
             {
-                var runTask = ScriptRunner.RunTweakAsync(s.Revert!);
-                // Longer than the 15 s + 4 s the classic menu tweak may spend waiting for Explorer to close and come back.
-                var completed = await Task.WhenAny(runTask, Task.Delay(TimeSpan.FromSeconds(20)));
-
-                if (completed != runTask)
-                {
-                    throw new TimeoutException("Timed out, tweak was probably applied/reverted but did not confirm it, this is a common issue and is being worked on.");
-                }
-
-                var result = await runTask;
-                _history.Add(s.Name, "Revert", result);
-                if (result.Success)
-                {
-                    dialog.AddLog($"  {s.Name} - reverted{Hint(s, result)}", RunProgressDialog.LineStyle.Ok);
-                    reverted.Add(s);
-                    succeeded++;
-                }
-                else
-                {
-                    dialog.AddLog($"  {s.Name} - failed: {result.Message}", RunProgressDialog.LineStyle.Error);
-                    failed++;
-                }
+                // It cannot be stopped, and going on would call it failed while it still changes Windows.
+                dialog.AddLog($"  {s.Name} - takes longer than usual, please wait...", RunProgressDialog.LineStyle.Running);
             }
-            catch (Exception ex)
+
+            var result = await runTask;
+            _history.Add(s.Name, "Revert", result);
+            if (result.Success)
             {
-                _history.Add(s.Name, "Revert", new ScriptResult(false, ex.Message));
-                dialog.AddLog($"  {s.Name} - error: {ex.Message}", RunProgressDialog.LineStyle.Error);
+                dialog.AddLog($"  {s.Name} - reverted{Hint(s, result)}", RunProgressDialog.LineStyle.Ok);
+                reverted.Add(s);
+                succeeded++;
+            }
+            else
+            {
+                dialog.AddLog($"  {s.Name} - failed: {result.Message}", RunProgressDialog.LineStyle.Error);
                 failed++;
             }
             dialog.SetProgress((i + 1) * 100 / toRevert.Count);
@@ -712,7 +702,7 @@ public sealed partial class MainPage : Page
         RemindToRestart(reverted);
         // What failed can be tried again; the rest of the last run stays undoable.
         OfferUndo(_undo.Except(reverted));
-        // Even a failed or timed-out revert means the user no longer wants the tweak, so stop watching it.
+        // Even a failed revert means the user no longer wants the tweak, so stop watching it.
         var warning = UpdateApplied(() => _applied.Remove(toRevert.Select(s => s.Id)));
         StatusMessageText.Text = $"Last revert: {succeeded}/{toRevert.Count} scripts OK" + warning;
         await shown;
