@@ -98,6 +98,7 @@ public sealed class RevertCheckTests : IDisposable
         Assert.True(SignIn());
         Assert.Contains("Tweak a", Assert.Single(_messages));
         Assert.DoesNotContain("Tweak b", _messages[0]);
+        Assert.Contains("turn it on again", _messages[0]);
 
         Assert.False(SignIn());
         Assert.Single(_messages);
@@ -106,6 +107,7 @@ public sealed class RevertCheckTests : IDisposable
         _answer = false;
         Assert.False(SignIn());
         Assert.Contains("2 tweaks", _messages[1]);
+        Assert.Contains("turn them on again", _messages[1]);
     }
 
     [Theory]

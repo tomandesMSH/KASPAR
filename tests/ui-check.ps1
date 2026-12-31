@@ -904,7 +904,11 @@ do {
 Save-Screenshot '39-message-at-sign-in'
 if (-not $no) { throw 'The check at sign-in shows no message.' }
 if (-not ($parts | Where-Object { $_.Current.Name -like '*Detailed Shutdown*' })) { throw 'The message does not name the tweak.' }
-$no.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+# UI Automation for .NET cannot press the buttons of a plain message box, so this sends the click itself.
+Add-Type -Namespace Native -Name Message -MemberDefinition @'
+[DllImport("user32.dll", EntryPoint = "PostMessageW")] public static extern bool Post(System.IntPtr window, uint message, System.IntPtr w, System.IntPtr l);
+'@
+[Native.Message]::Post([IntPtr] $no.Current.NativeWindowHandle, 0x00F5, 0, 0) | Out-Null # BM_CLICK
 if (-not $check.WaitForExit(15000)) { throw 'The check at sign-in keeps running.' }
 $check = Start-Process $App '--check-reverted' -PassThru
 if (-not $check.WaitForExit(30000)) { $check.Kill(); throw 'The check at sign-in says the same thing twice.' }

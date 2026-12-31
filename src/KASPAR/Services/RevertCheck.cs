@@ -102,7 +102,7 @@ internal static class RevertCheck
         }
         return (reverted.Count == 1 ? "A tweak that you turned on with KASPAR is" : $"{reverted.Count} tweaks that you turned on with KASPAR are")
             + $" no longer in place, for example because of a Windows update:\n\n{string.Join("\n", names)}\n\n"
-            + "Open KASPAR to turn them on again?";
+            + $"Open KASPAR to turn {(reverted.Count == 1 ? "it" : "them")} on again?";
     }
 
     private static void Remember(string path, IEnumerable<string> keys)
