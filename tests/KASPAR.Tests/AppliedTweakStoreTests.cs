@@ -60,6 +60,38 @@ public sealed class AppliedTweakStoreTests : IDisposable
         Assert.Single(Reverted(new AppliedTweakStore(FilePath), Script("a", TweakState.Off)));
     }
 
+    [Fact]
+    public void Finds_what_can_be_undone()
+    {
+        RegistryTweak Values(string name) => new(RegValue.Dword(RegistryHive.CurrentUser, "Key", name, 1, null));
+        var registry = new FakeRegistry();
+        var originals = new OriginalValueStore(Path.Combine(_dir, "originals.json"));
+        var failedRevert = Values("failed");
+        failedRevert.Apply(registry, originals);
+        ScriptDefinition Undoable(string id, TweakState state, RegistryTweak? values = null, Func<OriginalValueStore, bool>? saved = null) => new()
+        {
+            Id = id, Name = id, Description = "", Tag = ScriptTag.Safe, Detect = saved is null ? _ => state : null,
+            Revert = () => { }, RegistryValues = values, HasSavedChange = saved,
+        };
+        var store = new AppliedTweakStore(FilePath);
+        store.Add(["on", "partial", "off", "no-revert"], "1");
+
+        var found = store.FindToUndo(
+        [
+            Undoable("on", TweakState.On), Undoable("partial", TweakState.Partial), Undoable("off", TweakState.Off),
+            Script("no-revert", TweakState.On), Undoable("own", TweakState.On, Values("own")),
+            Undoable("failed-revert", TweakState.On, failedRevert),
+            Undoable("mic", TweakState.Unknown, saved: _ => true), Undoable("mic-untouched", TweakState.Unknown, saved: _ => false),
+        ], registry, originals);
+
+        Assert.Equal(["on", "partial", "failed-revert", "mic"], found.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void Every_tweak_that_can_be_reverted_can_be_found_again() =>
+        Assert.All(ScriptCatalog.Categories.SelectMany(c => c.Scripts).Where(s => s.Revert is not null),
+            s => Assert.True(s.Detect is not null || s.HasSavedChange is not null, s.Id));
+
     /// <summary>A folder in place of the file cannot be read either, on every system and for every user.</summary>
     [Fact]
     public void A_list_that_cannot_be_read_is_not_replaced()

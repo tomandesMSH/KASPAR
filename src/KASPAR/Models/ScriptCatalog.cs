@@ -648,6 +648,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = MicrophoneVolume.Apply,
                     Revert = MicrophoneVolume.Revert,
+                    HasSavedChange = MicrophoneVolume.HasSaved,
                     DocsAnchor = "micvolume",
                 },
                 new()

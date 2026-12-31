@@ -48,6 +48,17 @@ internal sealed class AppliedTweakStore(string path)
             .Select(s => new RevertedTweak(s, BuildById[s.Id]))
             .ToList();
 
+    /// <summary>
+    /// The tweaks KASPAR turned on that still have something to undo. Also those with a value saved for Revert: when a revert
+    /// fails, the tweak is no longer remembered here, but the value is kept.
+    /// </summary>
+    public IReadOnlyList<ScriptDefinition> FindToUndo(
+        IEnumerable<ScriptDefinition> scripts, IRegistryReader reader, OriginalValueStore originals) =>
+        scripts.Where(s => s.Revert is not null && (s.HasSavedChange is { } hasSaved
+                ? hasSaved(originals)
+                : (BuildById.ContainsKey(s.Id) || s.RegistryValues?.HasSaved(originals) == true) && s.GetState(reader) != TweakState.Off))
+            .ToList();
+
     private Dictionary<string, string> Load()
     {
         try

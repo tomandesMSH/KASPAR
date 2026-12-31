@@ -225,6 +225,8 @@
                         <MenuFlyout>
                             <MenuFlyoutItem Text="Export enabled tweaks..." Click="ExportProfile_Click" />
                             <MenuFlyoutItem Text="Import..." Click="ImportProfile_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Turn off what KASPAR turned on..." Click="UndoAll_Click" />
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>

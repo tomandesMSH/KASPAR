@@ -41,6 +41,9 @@ internal static partial class MicrophoneVolume
 
     public static void Revert() => WithMicrophones(mics => Revert(mics, OriginalValueStore.Default));
 
+    /// <summary>Whether <see cref="Revert()"/> has an earlier volume to bring back.</summary>
+    public static bool HasSaved(OriginalValueStore originals) => originals.Ids(IdPrefix).Count > 0;
+
     internal static void Apply(IMicrophones mics, OriginalValueStore originals)
     {
         foreach (var mic in mics.Defaults())

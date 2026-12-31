@@ -11,7 +11,7 @@ namespace KASPAR.Services;
 /// </summary>
 internal sealed class CommandLine(
     IReadOnlyList<ScriptDefinition> scripts, IRegistryReader registry, int windowsBuild, TextWriter output,
-    Func<AppliedTweakStore> applied, Func<HistoryStore> history, Func<string?> findObstacle)
+    Func<AppliedTweakStore> applied, Func<HistoryStore> history, Func<OriginalValueStore> originals, Func<string?> findObstacle)
 {
     /// <summary>Exit codes. A tweak that this PC does not have is no failure, so one profile fits different PCs.</summary>
     public const int Done = 0, SomeFailed = 1, NotStarted = 2;
@@ -21,13 +21,14 @@ internal sealed class CommandLine(
         KASPAR.exe --apply <profile>     Turns on the tweaks of a profile
         KASPAR.exe --revert <profile>    Turns off the tweaks of a profile
         KASPAR.exe --reapply             Turns on again what Windows turned off, for example in an update
+        KASPAR.exe --revert-all          Turns off everything that was turned on with KASPAR
         KASPAR.exe --export <file>       Saves the tweaks that are on as a profile
         KASPAR.exe --list                Lists all tweaks with their state
 
         <profile> is a file from Export Profile, or the name of a preset:
         """;
 
-    private static readonly string[] Commands = ["--apply", "--revert", "--reapply", "--export", "--list", "--help"];
+    private static readonly string[] Commands = ["--apply", "--revert", "--revert-all", "--reapply", "--export", "--list", "--help"];
 
     /// <summary>False for anything unknown, such as the arguments of the updater; the window opens then as always.</summary>
     public static bool IsCommand(IReadOnlyList<string> args) =>
@@ -40,7 +41,7 @@ internal sealed class CommandLine(
         return new CommandLine(
             ScriptCatalog.Categories.SelectMany(c => c.Scripts).ToList(), new SystemRegistryReader(), WindowsBuild.Number, Console.Out,
             () => new AppliedTweakStore(AppliedTweakStore.DefaultPath), () => new HistoryStore(HistoryStore.DefaultPath),
-            FindObstacle).Execute(args);
+            () => OriginalValueStore.Default, FindObstacle).Execute(args);
     }
 
     internal int Execute(IReadOnlyList<string> args)
@@ -58,6 +59,8 @@ internal sealed class CommandLine(
                     return Done;
                 case ("--reapply", 1):
                     return IsBlocked() ? NotStarted : Reapply();
+                case ("--revert-all", 1):
+                    return IsBlocked() ? NotStarted : RevertAll();
                 case ("--export", 2):
                     return Export(args[1]);
                 case ("--apply", 2):
@@ -183,6 +186,23 @@ internal sealed class CommandLine(
         // Even after a failed revert the user no longer wants the tweak, so stop watching it.
         Remember(store => store.Remove(known.Select(k => k.Script.Id)));
         return Finish(succeeded, toRevert.Count - succeeded.Count + unclear.Count);
+    }
+
+    /// <summary>The same as in the menu of the window. What was on before KASPAR stays on.</summary>
+    private int RevertAll()
+    {
+        var store = applied();
+        var toRevert = store.FindToUndo(scripts, registry, originals()).ToList();
+        // Windows turned these off already. They must not be reported as missing from now on.
+        var off = store.FindReverted(scripts, registry).Select(r => r.Script).Except(toRevert).ToList();
+        var succeeded = RunAll(toRevert, s => s.Revert!, "Revert", "turned off");
+        Remember(s => s.Remove(toRevert.Concat(off).Select(t => t.Id)));
+        if (toRevert.Count == 0)
+        {
+            output.WriteLine("Nothing that was turned on with KASPAR is on.");
+            return Done;
+        }
+        return Finish(succeeded, toRevert.Count - succeeded.Count);
     }
 
     private void WriteUnknown(IEnumerable<string> ids)

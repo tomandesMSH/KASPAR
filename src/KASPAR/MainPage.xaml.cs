@@ -406,6 +406,29 @@ public sealed partial class MainPage : Page
         await ApplyPlanAsync(plan, "Applying Profile...", "Import profile");
     }
 
+    // ─── Undo everything ────────────────────────────────────────────────────
+
+    private async void UndoAll_Click(object sender, RoutedEventArgs e) =>
+        await _actions.RunAsync("undo all", UndoAllAsync);
+
+    private async Task UndoAllAsync()
+    {
+        RefreshStates();
+        var found = _applied.FindToUndo(_allCards.Select(c => c.Definition), _registry, OriginalValueStore.Default);
+        var chosen = await UndoAllDialog.ShowAsync(XamlRoot, found);
+        if (chosen.Count == 0)
+        {
+            return;
+        }
+
+        await RevertAsync(chosen);
+        if (chosen.Count == found.Count)
+        {
+            // Windows turned these off already, so there is nothing left to remind the user of.
+            StatusMessageText.Text += UpdateApplied(() => _applied.Remove(_reverted.Select(r => r.Script.Id)));
+        }
+    }
+
     // ─── Selection ──────────────────────────────────────────────────────────
 
     private void ScriptCard_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
