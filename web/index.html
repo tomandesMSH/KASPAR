@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>65 tweaks, nothing hidden</h2>
+        <h2>66 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -860,6 +860,8 @@ const CATALOG = [
       name: "Free up space", desc: "Shows how much space temporary files, old update downloads, browser and graphics caches, crash reports and the Recycle Bin take, and deletes what you tick.", tag: "Moderate", docs: null, note: "Deletes temporary files older than a day and update downloads older than a week. Of browsers only the cache is deleted, not cookies, passwords or history. Files in use are skipped and links are not followed. Deleted files cannot be restored." },
     { id: "drives", app: "Drives & BitLocker", appDesc: "Shows failing or worn drives and your recovery keys", interactive: true,
       name: "Drives and BitLocker", desc: "Shows whether a drive is about to fail, how worn and warm it is, and which drives Windows has encrypted, with the recovery keys to copy.", tag: "Safe", docs: null, note: "Only reads and changes nothing. Newer PCs often encrypt their drives without asking, and without the recovery key all files can be lost. Keep the key outside of the PC. Back Up for Reinstall can save it too. Not every drive tells its temperature and wear." },
+    { id: "crashes", app: "Crash History", appDesc: "Why Windows or a program crashed, and what may help", interactive: true,
+      name: "Crash history", desc: "Lists the blue screens, sudden power losses, hardware errors and program crashes of the last 30 days, and says what each one usually comes from and what may help.", tag: "Safe", docs: null, note: "Only reads the event log of Windows and changes nothing. The causes are the usual ones for each kind of crash, not a look into the crash itself. The report to copy has no folders in it, because they often contain your name." },
     { id: "devsetupregion", app: "Device Setup Region", appDesc: "Bypass region-locked Windows features", interactive: true,
       name: "Device setup region", desc: "Changes your region to reach features Windows only ships in some countries. Opens a dialog where you pick the country, and can go back to your own later.", tag: "Moderate", docs: "devicesetupregion", writes: [
       r(HKCU, "Control Panel\\International\\Geo", "Name, Nation", SZ, "your country", "-"),
