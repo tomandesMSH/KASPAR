@@ -103,7 +103,7 @@ public class TweakStateTests(ITestOutputHelper output)
     {
         var unknown = ScriptCatalog.Categories.SelectMany(c => c.Scripts)
             .Where(s => s.GetState(new FakeRegistry()) == TweakState.Unknown).Select(s => s.Id);
-        Assert.Equal(["apppermissions", "localaccount", "uninstallapps", "updateprograms", "windowsupdates", "windowsfeatures", "contextmenu", "powerplan", "startupapps", "services", "freeupspace", "drives", "crashes", "devsetupregion", "shutdownnoupdate", "micvolume", "dnsservers", "fixproblems", "pcbackup"], unknown);
+        Assert.Equal(["apppermissions", "localaccount", "uninstallapps", "updateprograms", "windowsupdates", "windowsfeatures", "contextmenu", "powerplan", "startupapps", "services", "freeupspace", "spaceusage", "drives", "crashes", "devsetupregion", "shutdownnoupdate", "micvolume", "dnsservers", "fixproblems", "pcbackup"], unknown);
     }
 
     /// <summary>Prints the state of this PC. Read-only.</summary>

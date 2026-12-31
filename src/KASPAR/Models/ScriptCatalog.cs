@@ -622,6 +622,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "spaceusage",
+                    Name = "What Uses My Space",
+                    Description = "Finds the folders and files that fill up your drive",
+                    Tag = ScriptTag.Safe,
+                    Dialog = SpaceUsageDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "drives",
                     Name = "Drives & BitLocker",
                     Description = "Shows failing or worn drives and your recovery keys",

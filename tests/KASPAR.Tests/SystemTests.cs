@@ -383,6 +383,25 @@ public sealed class SystemTests : IDisposable
     }
 
     [SystemFact]
+    public void Links_and_compressed_files_do_not_count_as_more_than_they_take()
+    {
+        const int size = 4 * 1024 * 1024;
+        var elsewhere = Directory.CreateDirectory(Path.Combine(_dir, "elsewhere")).FullName;
+        var looked = Directory.CreateDirectory(Path.Combine(_dir, "looked")).FullName;
+        File.WriteAllBytes(Path.Combine(elsewhere, "linked.bin"), new byte[size]);
+        File.WriteAllBytes(Path.Combine(looked, "normal.bin"), new byte[size]);
+        SystemCommand.Run("cmd.exe", $"/c mklink /J \"{Path.Combine(looked, "link")}\" \"{elsewhere}\"", TimeSpan.FromMinutes(1));
+        Assert.True(File.Exists(Path.Combine(looked, "link", "linked.bin")), "The link was not made.");
+        Assert.Equal(size, SpaceUsage.Scan(looked).Size);
+
+        var zeros = Path.Combine(looked, "zeros.bin");
+        File.WriteAllBytes(zeros, new byte[size]);
+        SystemCommand.Run("compact.exe", $"/c \"{zeros}\"", TimeSpan.FromMinutes(1));
+        Assert.True(File.GetAttributes(zeros).HasFlag(FileAttributes.Compressed), "The file was not compressed.");
+        Assert.InRange(SpaceUsage.Scan(looked).Size, size, size + size / 2);
+    }
+
+    [SystemFact]
     public void The_drives_can_be_read()
     {
         var report = Drives.Read();
