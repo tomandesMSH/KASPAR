@@ -369,7 +369,7 @@ internal static class TweakLibrary
         var oldShell = ShellProcessId();
         // Without the session it would also close the desktop of other users who are signed in.
         using var self = Process.GetCurrentProcess();
-        using (var kill = Process.Start(new ProcessStartInfo("taskkill.exe", $"/f /im explorer.exe /fi \"SESSION eq {self.SessionId}\"")
+        using (var kill = Process.Start(new ProcessStartInfo(SystemCommand.PathOf("taskkill.exe"), $"/f /im explorer.exe /fi \"SESSION eq {self.SessionId}\"")
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -397,7 +397,8 @@ internal static class TweakLibrary
             // Started from here it would run as the other account, with that account's desktop and files.
             throw new NotVisibleYetException("Explorer did not come back by itself. Press Ctrl+Alt+Del, sign out and sign in again.");
         }
-        using var _ = Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+        using var _ = Process.Start(new ProcessStartInfo(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
     }
 
     /// <summary>The process that owns the desktop of this session, or 0 while there is none.</summary>

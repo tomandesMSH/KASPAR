@@ -89,7 +89,7 @@ internal static class RestorePoint
 
         using var process = new Process
         {
-            StartInfo = new ProcessStartInfo("powershell.exe")
+            StartInfo = new ProcessStartInfo(SystemCommand.PathOf(@"WindowsPowerShell\v1.0\powershell.exe"))
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
