@@ -448,6 +448,88 @@ public sealed class SystemTests : IDisposable
     }
 
     [SystemFact]
+    public void A_program_that_keeps_the_PC_awake_is_found()
+    {
+        const uint untilChanged = 0x80000000, system = 1, screen = 2;
+        var self = Path.GetFileName(Environment.ProcessPath);
+        SleepBlocker? Find() => SleepWake.Blockers().SingleOrDefault(b => b.Name.Equals(self, StringComparison.OrdinalIgnoreCase));
+
+        Assert.Null(Find());
+        try
+        {
+            Assert.NotEqual(0u, SetThreadExecutionState(untilChanged | system));
+            Assert.False(Assert.IsType<SleepBlocker>(Find()).KeepsScreenOn);
+            Assert.NotEqual(0u, SetThreadExecutionState(untilChanged | system | screen));
+            Assert.True(Assert.IsType<SleepBlocker>(Find()).KeepsScreenOn);
+        }
+        finally
+        {
+            SetThreadExecutionState(untilChanged);
+        }
+        Assert.Null(Find());
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint state);
+
+    [SystemFact]
+    public void Wake_timers_can_be_turned_off_and_on()
+    {
+        static uint PluggedIn()
+        {
+            var (_, output) = SystemCommand.Read("powercfg.exe", "/qh SCHEME_CURRENT SUB_SLEEP RTCWAKE", TimeSpan.FromMinutes(1));
+            var match = System.Text.RegularExpressions.Regex.Match(output, "Current AC Power Setting Index: 0x([0-9a-f]+)");
+            Assert.True(match.Success, output);
+            return Convert.ToUInt32(match.Groups[1].Value, 16);
+        }
+
+        var before = SleepWake.Timers();
+        Assert.Equal(PluggedIn(), before.PluggedIn);
+        try
+        {
+            SleepWake.SetTimers(false);
+            Assert.False(SleepWake.Timers().IsOn);
+            Assert.Equal(0u, PluggedIn());
+
+            SleepWake.SetTimers(true);
+            Assert.True(SleepWake.Timers().IsOn);
+            Assert.Equal(PluggedIn(), SleepWake.Timers().PluggedIn);
+        }
+        finally
+        {
+            SleepWake.SetTimers(before);
+        }
+    }
+
+    [SystemFact]
+    public void Devices_that_may_wake_the_PC_are_the_ones_powercfg_lists()
+    {
+        static IEnumerable<string> Ask(string query) =>
+            SystemCommand.Read("powercfg.exe", $"/devicequery {query}", TimeSpan.FromMinutes(1)).Output
+                .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l != "NONE").Order(StringComparer.Ordinal);
+
+        var devices = SleepWake.Devices();
+        Assert.Equal(Ask("wake_armed"), devices.Where(d => d.CanWake).Select(d => d.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(Ask("wake_programmable").Union(Ask("wake_armed")).Order(StringComparer.Ordinal),
+            devices.Select(d => d.Name).Order(StringComparer.Ordinal));
+
+        // A virtual machine may have none.
+        if (devices.FirstOrDefault() is { } device)
+        {
+            SleepWake.SetDevice(device.Name, !device.CanWake);
+            SleepWake.SetDevice(device.Name, device.CanWake);
+        }
+    }
+
+    [SystemFact]
+    public void Batteries_and_wakes_can_be_read()
+    {
+        // The machine of the build has no battery and never sleeps, so this only shows that Windows accepts the questions.
+        Assert.All(Batteries.List(), b => Assert.NotEmpty(b.Condition));
+        Assert.All(SleepWake.Causes(), c => Assert.NotEmpty(c.Title));
+    }
+
+    [SystemFact]
     public void Installed_programs_can_be_listed() => Assert.NotEmpty(PcBackup.Programs(_registry));
 
     [SystemFact]

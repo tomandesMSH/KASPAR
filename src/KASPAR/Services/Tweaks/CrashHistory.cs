@@ -58,12 +58,13 @@ internal static partial class CrashHistory
         return Report(windows, hardware, programs);
     }
 
-    private static string From(string provider, int id) => $"(Provider[@Name='{provider}'] and EventID={id})";
+    internal static string From(string provider, int id) => $"(Provider[@Name='{provider}'] and EventID={id})";
 
-    private static IReadOnlyList<LogEvent> Query(string log, string condition)
+    /// <summary>The events of the last <see cref="Days"/> days that fit, newest first.</summary>
+    internal static IReadOnlyList<LogEvent> Query(string log, string condition)
     {
         var milliseconds = (long)TimeSpan.FromDays(Days).TotalMilliseconds;
-        // Newest first. Without /uni, names with letters the console does not know would be damaged.
+        // Without /uni, names with letters the console does not know would be damaged.
         var (code, output) = SystemCommand.Read("wevtutil.exe",
             $"qe {log} \"/q:*[System[TimeCreated[timediff(@SystemTime) <= {milliseconds}] and ({condition})]]\" "
             + $"/f:xml /e:Events /rd:true /c:{MaxEvents} /uni:true", TimeSpan.FromMinutes(2), Encoding.Unicode);
@@ -277,7 +278,7 @@ internal static partial class CrashHistory
     internal static readonly string CutNote =
         $"There are more than {MaxEvents.ToString("N0", CultureInfo.InvariantCulture)} events of one kind. Older ones are not counted.";
 
-    private static string Times(int count) => count == 1 ? "once" : $"{count} times";
+    internal static string Times(int count) => count == 1 ? "once" : $"{count} times";
 
     private static DateTime Local(DateTime utc) => utc.ToLocalTime();
 

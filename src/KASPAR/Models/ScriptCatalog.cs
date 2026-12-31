@@ -595,6 +595,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "sleepbattery",
+                    Name = "Sleep & Battery",
+                    Description = "Why the PC wakes up or stays awake, and battery wear",
+                    Tag = ScriptTag.Safe,
+                    Dialog = SleepBatteryDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "startupapps",
                     Name = "Startup Apps",
                     Description = "Choose which programs start with Windows",
