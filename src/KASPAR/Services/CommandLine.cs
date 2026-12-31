@@ -20,13 +20,14 @@ internal sealed class CommandLine(
         KASPAR.exe                       Opens the window
         KASPAR.exe --apply <profile>     Turns on the tweaks of a profile
         KASPAR.exe --revert <profile>    Turns off the tweaks of a profile
+        KASPAR.exe --reapply             Turns on again what Windows turned off, for example in an update
         KASPAR.exe --export <file>       Saves the tweaks that are on as a profile
         KASPAR.exe --list                Lists all tweaks with their state
 
         <profile> is a file from Export Profile, or the name of a preset:
         """;
 
-    private static readonly string[] Commands = ["--apply", "--revert", "--export", "--list", "--help"];
+    private static readonly string[] Commands = ["--apply", "--revert", "--reapply", "--export", "--list", "--help"];
 
     /// <summary>False for anything unknown, such as the arguments of the updater; the window opens then as always.</summary>
     public static bool IsCommand(IReadOnlyList<string> args) =>
@@ -55,6 +56,8 @@ internal sealed class CommandLine(
                 case ("--list", 1):
                     List();
                     return Done;
+                case ("--reapply", 1):
+                    return IsBlocked() ? NotStarted : Reapply();
                 case ("--export", 2):
                     return Export(args[1]);
                 case ("--apply", 2):
@@ -107,12 +110,29 @@ internal sealed class CommandLine(
         var profile = TweakPreset.All.FirstOrDefault(p => p.Name.Equals(source, StringComparison.OrdinalIgnoreCase))?.ToProfile()
             ?? TweakProfile.Parse(File.ReadAllText(source));
         // After reading the profile, so a mistake in the command is reported first.
-        if (findObstacle() is { } obstacle)
+        return IsBlocked() ? NotStarted : change(profile);
+    }
+
+    private bool IsBlocked()
+    {
+        if (findObstacle() is not { } obstacle)
         {
-            output.WriteLine(obstacle);
-            return NotStarted;
+            return false;
         }
-        return change(profile);
+        output.WriteLine(obstacle);
+        return true;
+    }
+
+    /// <summary>The same as the banner in the window: only what was turned on with KASPAR and is no longer in place.</summary>
+    private int Reapply()
+    {
+        var reverted = applied().FindReverted(scripts, registry).Select(r => r.Script).ToList();
+        if (reverted.Count == 0)
+        {
+            output.WriteLine("Every tweak that was turned on with KASPAR is still in place.");
+            return Done;
+        }
+        return TurnOn(reverted, "turned on again");
     }
 
     private int Apply(TweakProfile profile)
@@ -128,8 +148,12 @@ internal sealed class CommandLine(
         }
         WriteUnknown(plan.Unsupported);
 
-        var toRun = plan.ToTurnOn.Select(t => t.Script).ToList();
-        var succeeded = RunAll(toRun, s => s.Apply!, "Run", "turned on");
+        return TurnOn(plan.ToTurnOn.Select(t => t.Script).ToList(), "turned on");
+    }
+
+    private int TurnOn(List<ScriptDefinition> toRun, string doneText)
+    {
+        var succeeded = RunAll(toRun, s => s.Apply!, "Run", doneText);
         // As in the window, only what is confirmed as on is watched for changes by Windows.
         Remember(store => store.Add(
             succeeded.Where(s => s.GetState(registry) == TweakState.On).Select(s => s.Id), WindowsBuild.Current(registry)));

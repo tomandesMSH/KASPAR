@@ -113,6 +113,38 @@ public sealed class CommandLineTests : IDisposable
     }
 
     [Fact]
+    public void Reapply_turns_on_only_what_was_turned_on_with_KASPAR()
+    {
+        Add("reverted", TweakState.Off);
+        Add("partial", TweakState.Partial);
+        Add("still", TweakState.On);
+        Add("never", TweakState.Off);
+        Applied.Add(["reverted", "partial", "still"], "1");
+
+        Assert.Equal(CommandLine.Done, Run("--reapply"));
+
+        Assert.Equal(TweakState.On, _states["reverted"]);
+        Assert.Equal(TweakState.On, _states["partial"]);
+        Assert.Equal(TweakState.Off, _states["never"]);
+        Assert.Contains("Tweak reverted: turned on again", _output.ToString());
+        Assert.Contains("2 changed, 0 failed", _output.ToString());
+        Assert.Equal(["Tweak partial", "Tweak reverted"], History.Entries.Select(e => e.Name).Order());
+
+        Assert.Equal(CommandLine.Done, Run("--reapply"));
+        Assert.Contains("still in place", _output.ToString());
+    }
+
+    [Fact]
+    public void Reapply_changes_nothing_when_there_is_an_obstacle()
+    {
+        Add("reverted", TweakState.Off);
+        Applied.Add(["reverted"], "1");
+        _obstacle = "KASPAR is open.";
+        Assert.Equal(CommandLine.NotStarted, Run("--reapply"));
+        Assert.Equal(TweakState.Off, _states["reverted"]);
+    }
+
+    [Fact]
     public void Nothing_changes_when_there_is_an_obstacle()
     {
         Add("off", TweakState.Off);
@@ -158,6 +190,7 @@ public sealed class CommandLineTests : IDisposable
     [InlineData("--apply", "no-such-file.json")]
     [InlineData("--apply", "")]
     [InlineData("--list", "x")]
+    [InlineData("--reapply", "x")]
     public void Wrong_use_starts_nothing(params string[] args)
     {
         Assert.Equal(CommandLine.NotStarted, Run(args));
