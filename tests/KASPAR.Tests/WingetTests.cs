@@ -136,6 +136,97 @@ public sealed class WingetTests : IDisposable
         Assert.Equal(3, _commands.Count);
     }
 
+    private static readonly WingetProgram Discord = new("Discord.Discord", "winget");
+    private static readonly WingetProgram Runtime = new("Microsoft.VCRedist.2015+.x64", "winget");
+    private static readonly WingetProgram Own = new("Microsoft.AppInstaller", "winget");
+    private static readonly WingetProgram[] Known = [SevenZip, Store, Discord, Runtime, new("Microsoft.VCRedist.2015+.x86", "winget"), Own];
+
+    /// <summary>Like the output of an older winget on a German Windows, with its animation in front.</summary>
+    private const string Upgrades = "\r   - \r   \\ \r                    \r"
+        + """
+        Name                                 ID                      Version        Verfügbar      Quelle
+        ------------------------------------------------------------------------------------------------
+        App-Installer                        Microsoft.AppInstaller  1.25.340.0     1.26.400.0     winget
+        7-Zip 7zip.7zip (x64)                7zip.7zip               < 24.09        25.01          winget
+        電卓アプリ                           9WZDNCRFJ3TJ            1.0            1.1            msstore
+        Microsoft Visual C++ 2015-2022 Redi… Microsoft.VCRedist.201… 14.40.33810.0  14.44.35211.0  winget
+        Visual C++ x64                       Microsoft.VCRedist.2015+.x64 14.40     14.44          winget
+        Unknown Tool                         Some.Tool               1.0            2.0            winget
+        6 Aktualisierungen verfügbar.
+
+        Für die folgenden Pakete ist ein Upgrade verfügbar, aber es muss ausdrücklich angegeben werden:
+        Name    ID              Version  Verfügbar Quelle
+        -------------------------------------------------
+        Discord Discord.Discord 1.0.9170 1.0.9200  winget
+        """;
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Finds_updates_in_what_winget_prints(string newLine) => Assert.Equal(
+        [
+            new ProgramUpdate(SevenZip, "7-Zip 7zip.7zip (x64)", "< 24.09", "25.01", true),
+            new ProgramUpdate(Store, "電卓アプリ", "1.0", "1.1", true),
+            // The row before has an id that could also be the one for x86.
+            new ProgramUpdate(Runtime, "Visual C++ x64", "14.40", "14.44", true),
+            new ProgramUpdate(Discord, "Discord", "1.0.9170", "1.0.9200", false),
+            new ProgramUpdate(Own, "App-Installer", "1.25.340.0", "1.26.400.0", true),
+        ], Winget.ParseUpdates(Upgrades.ReplaceLineEndings(newLine), Known));
+
+    [Fact]
+    public void An_id_that_is_cut_off_is_completed_if_only_one_fits() => Assert.Equal(
+        [new ProgramUpdate(Discord, "Discord", "1", "2", true)],
+        Winget.ParseUpdates("Name Id Version Available\n----------\nDiscord Discord.Dis… 1 2\n", Known));
+
+    [Fact]
+    public void A_program_that_updates_itself_is_not_suggested_when_it_is_the_only_one() => Assert.False(Assert.Single(
+        Winget.ParseUpdates("\nThese need to be named:\nName Id Version Available Source\n----------\nDiscord Discord.Discord 1 2 winget\n", Known)).Suggested);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("No installed package found matching input criteria.\r\n")]
+    [InlineData("Discord Discord.Discord 1 2 winget")] // not in a table
+    [InlineData("----------\nDiscord Discord.Discord 1 winget")] // no newer version
+    [InlineData("----------\nDiscord.Discord 1 2 winget")] // no name
+    public void Other_text_has_no_updates(string output) => Assert.Empty(Winget.ParseUpdates(output, Known));
+
+    [Fact]
+    public void Looks_for_updates_of_the_exported_programs()
+    {
+        IReadOnlyList<ProgramUpdate> Find(uint exitCode) => Winget.FindUpdates(FilePath, "winget",
+            (_, _) =>
+            {
+                File.WriteAllText(FilePath, Exported);
+                return 0;
+            },
+            arguments =>
+            {
+                Assert.Equal("upgrade --accept-source-agreements", arguments);
+                return (unchecked((int)exitCode), "----------\n7-Zip 7zip.7zip 24.09 25.01 winget");
+            });
+
+        Assert.Equal([new ProgramUpdate(SevenZip, "7-Zip", "24.09", "25.01", true)], Find(0));
+        Assert.Contains("8A150001", Assert.Throws<InvalidOperationException>(() => Find(0x8A150001)).Message);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0x8A15004F, false)] // updated by something else meanwhile
+    [InlineData(0x8A150109, true)]
+    public void Updates_a_program(uint exitCode, bool needsRestart)
+    {
+        Assert.Equal(needsRestart, Winget.Update(SevenZip, "winget", Tool(exitCode)));
+        Assert.Equal(
+            ["winget upgrade --id \"7zip.7zip\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements"], _commands);
+    }
+
+    [Theory]
+    [InlineData(0x8A15002B, "winget has no update that fits how it was installed")]
+    [InlineData(0x8A150101, "is open, close it first")]
+    [InlineData(0x80070005, "error 80070005")]
+    public void Says_why_a_program_was_not_updated(uint exitCode, string problem) => Assert.Equal(problem,
+        Assert.Throws<InvalidOperationException>(() => Winget.Update(SevenZip, "winget", Tool(exitCode))).Message);
+
     [Fact]
     public void A_program_that_hangs_does_not_stop_the_others()
     {

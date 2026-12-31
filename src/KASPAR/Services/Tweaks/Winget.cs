@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -6,12 +7,21 @@ namespace KASPAR.Services.Tweaks;
 /// <param name="Source">Where winget gets it from: its own catalog or the Microsoft Store.</param>
 internal sealed record WingetProgram(string Id, string Source);
 
-/// <summary>Saves which programs winget, the package manager of Windows, knows on this PC and installs them again.</summary>
+/// <param name="Name">As Windows lists it. An older winget cuts off a long one.</param>
+/// <param name="Suggested">False for a program that winget only updates when asked for it, mostly because it updates itself.</param>
+internal sealed record ProgramUpdate(WingetProgram Program, string Name, string Installed, string Available, bool Suggested);
+
+/// <summary>
+/// Saves which programs winget, the package manager of Windows, knows on this PC, installs them again and updates them.
+/// </summary>
 internal static partial class Winget
 {
     private const string Family = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe";
 
+    private const string OwnId = "Microsoft.AppInstaller";
+
     // Exit codes of winget.exe, from returnCodes.md in the winget-cli repository.
+    private const int NothingFound = unchecked((int)0x8A150014);
     private const int UpdateNotApplicable = unchecked((int)0x8A15002B);
     private const int VersionNotNewer = unchecked((int)0x8A15004F);
     private const int PackageAlreadyInstalled = unchecked((int)0x8A150061);
@@ -75,6 +85,131 @@ internal static partial class Winget
         }
     }
 
+    /// <summary>The programs on this PC that have a newer version, those that are not suggested last.</summary>
+    /// <exception cref="InvalidOperationException">winget cannot be used; the message is user-facing.</exception>
+    public static IReadOnlyList<ProgramUpdate> FindUpdates()
+    {
+        var tool = FindTool();
+        var timeout = TimeSpan.FromMinutes(5);
+        var folder = Directory.CreateTempSubdirectory("kaspar-");
+        try
+        {
+            return FindUpdates(Path.Combine(folder.FullName, "winget.json"), tool,
+                (file, arguments) => SystemCommand.Run(file, arguments, timeout),
+                arguments => SystemCommand.Read(tool, arguments, timeout, Encoding.UTF8));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    /// <param name="file">Where the list of all programs may be written to.</param>
+    /// <param name="read">Runs winget and also returns what it prints.</param>
+    internal static IReadOnlyList<ProgramUpdate> FindUpdates(
+        string file, string tool, PcBackup.Runner run, Func<string, (int ExitCode, string Output)> read)
+    {
+        var programs = Export(file, tool, run);
+        var (code, output) = read("upgrade --accept-source-agreements");
+        return code is 0 or NothingFound or UpdateNotApplicable
+            ? ParseUpdates(output, programs)
+            : throw new InvalidOperationException($"winget could not look for updates ({Describe(code)})");
+    }
+
+    /// <summary>
+    /// Reads the tables of "winget upgrade", which cannot print anything easier to read. Their headers are translated and the columns
+    /// move with wide characters, so a row is found by the id in it. It is followed by the two versions and the source.
+    /// </summary>
+    /// <param name="programs">What winget knows on this PC. An older winget cuts off long ids, and these are complete.</param>
+    internal static IReadOnlyList<ProgramUpdate> ParseUpdates(string output, IReadOnlyList<WingetProgram> programs)
+    {
+        // An animation can come before the text in the same line.
+        var lines = output.Split('\n').Select(l => l.TrimEnd().Split('\r')[^1]).ToList();
+        var updates = new List<ProgramUpdate>();
+        var tables = 0;
+        var suggested = true;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (lines[i].Length >= 10 && lines[i].All(c => c == '-'))
+            {
+                // Further tables have the programs that winget leaves out of "upgrade --all". If there are no others it
+                // is the first one, but still has a sentence between an empty line and its header.
+                suggested = tables++ == 0 && !(i >= 3 && lines[i - 2].Length > 0 && lines[i - 3].Length == 0);
+            }
+            else if (tables > 0 && ParseRow(lines[i], programs, suggested) is { } update
+                && updates.All(u => u.Program != update.Program))
+            {
+                updates.Add(update);
+            }
+        }
+        // winget itself comes last, so its update cannot get in the way of the others.
+        return updates.OrderBy(u => u.Program.Id == OwnId).ToList();
+    }
+
+    private static ProgramUpdate? ParseRow(string line, IReadOnlyList<WingetProgram> programs, bool suggested)
+    {
+        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // From the right, because the name can contain an id too.
+        for (var i = words.Length - 3; i > 0; i--)
+        {
+            if (FindProgram(words[i], programs) is not { } program)
+            {
+                continue;
+            }
+            var versions = words[(i + 1)..];
+            if (versions[^1] is "winget" or "msstore")
+            {
+                versions = versions[..^1];
+            }
+            // The installed version can have a space, such as "< 1.2".
+            return versions.Length < 2 ? null : new ProgramUpdate(
+                program, string.Join(' ', words[..i]), string.Join(' ', versions[..^1]), versions[^1], suggested);
+        }
+        return null;
+    }
+
+    /// <summary>Null if there is none, or if an id is cut off so short that it could be several.</summary>
+    private static WingetProgram? FindProgram(string id, IReadOnlyList<WingetProgram> programs)
+    {
+        if (!id.EndsWith('…'))
+        {
+            return programs.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        }
+        var found = id.Length < 4 ? [] : programs.Where(p => p.Id.StartsWith(id[..^1], StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    /// <summary>Installs the newest version of a program that is there already.</summary>
+    /// <returns>True if a restart has to finish it.</returns>
+    /// <exception cref="InvalidOperationException">It did not work; the message is user-facing.</exception>
+    public static bool Update(ProgramUpdate update) =>
+        Update(update.Program, FindTool(), (tool, arguments) => SystemCommand.Run(tool, arguments, TimeSpan.FromMinutes(30)));
+
+    internal static bool Update(WingetProgram program, string tool, PcBackup.Runner run)
+    {
+        int code;
+        try
+        {
+            code = run(tool, Arguments("upgrade", program));
+        }
+        catch (TimeoutException)
+        {
+            throw new InvalidOperationException("did not finish in time");
+        }
+        return code switch
+        {
+            0 or VersionNotNewer or HigherVersionInstalled => false,
+            RestartToFinish or RestartStarted => true,
+            // For an installation this means that the program is there. Here it was in the list and still has to be updated.
+            UpdateNotApplicable => throw new InvalidOperationException("winget has no update that fits how it was installed"),
+            _ => throw new InvalidOperationException(Describe(code)),
+        };
+    }
+
+    /// <summary>Both values were checked in <see cref="Read"/>.</summary>
+    private static string Arguments(string command, WingetProgram program) =>
+        $"{command} --id \"{program.Id}\" --exact --source {program.Source} --silent --accept-package-agreements --accept-source-agreements";
+
     /// <summary>Installs the newest version of each program. One that does not work does not stop the others.</summary>
     /// <param name="log">Gets a line for each program, because all of them together can take an hour.</param>
     internal static BackupOutcome Install(IReadOnlyList<WingetProgram> programs, string tool, PcBackup.Runner run, Action<string> log)
@@ -89,8 +224,7 @@ internal static partial class Winget
             string? problem = null;
             try
             {
-                var code = run(tool, $"install --id \"{program.Id}\" --exact --source {program.Source} --silent "
-                    + "--accept-package-agreements --accept-source-agreements");
+                var code = run(tool, Arguments("install", program));
                 switch (code)
                 {
                     case 0:
@@ -130,8 +264,12 @@ internal static partial class Winget
     {
         0x8A150010 or 0x8A150113 => "not made for this PC",
         0x8A150014 => "no longer offered",
+        0x8A15000F or 0x8A150015 or 0x8A15006D => "its catalog cannot be reached",
+        0x8A150068 => "held back with winget pin",
+        0x8A15007D => "belongs to one account and cannot be changed with administrator rights",
+        0x8A15008E or 0x8A150114 => "cannot be updated, uninstall it and install the new version",
         0x8A150056 => "has to be installed without administrator rights",
-        0x8A150101 or 0x8A150103 => "is open, close it first",
+        0x8A150101 or 0x8A150103 or 0x8A150111 => "is open, close it first",
         0x8A150102 => "Windows is installing something else",
         0x8A150105 => "the drive is full",
         0x8A150107 => "no internet connection",

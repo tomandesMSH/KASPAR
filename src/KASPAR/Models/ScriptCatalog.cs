@@ -249,6 +249,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "updateprograms",
+                    Name = "Update Programs",
+                    Description = "Finds new versions of your programs and installs them",
+                    Tag = ScriptTag.Safe,
+                    Dialog = UpdateProgramsDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "suggestedapps",
                     Name = "No Suggested App Installs",
                     Description = "Stops Windows from installing promoted apps by itself",

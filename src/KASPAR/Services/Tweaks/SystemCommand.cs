@@ -22,7 +22,8 @@ internal static class SystemCommand
     }
 
     /// <summary>Also returns what the tool prints, for the ones that can be told to print it in English.</summary>
-    public static (int ExitCode, string Output) Read(string tool, string arguments, TimeSpan timeout)
+    /// <param name="encoding">For the tools that do not use the one of the console.</param>
+    public static (int ExitCode, string Output) Read(string tool, string arguments, TimeSpan timeout, Encoding? encoding = null)
     {
         var text = new StringBuilder();
         var code = RunTool(tool, arguments, timeout, piece =>
@@ -31,14 +32,14 @@ internal static class SystemCommand
             {
                 text.Append(piece);
             }
-        });
+        }, encoding);
         lock (text)
         {
             return (code, text.ToString());
         }
     }
 
-    private static int RunTool(string tool, string arguments, TimeSpan timeout, Action<string> output)
+    private static int RunTool(string tool, string arguments, TimeSpan timeout, Action<string> output, Encoding? encoding = null)
     {
         using var process = Process.Start(new ProcessStartInfo(PathOf(tool), arguments)
         {
@@ -46,6 +47,7 @@ internal static class SystemCommand
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = encoding,
         }) ?? throw new InvalidOperationException($"{tool} could not be started.");
 
         // Both have to be read, or the tool stops as soon as one of them is full.

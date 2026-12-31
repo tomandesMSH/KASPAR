@@ -216,6 +216,34 @@ public sealed class SystemTests : IDisposable
         Assert.DoesNotContain(apps, a => a.IsSystem || a.Id == "Microsoft.WindowsStore");
     }
 
+    /// <summary>Installs an old version of the same program as the test below, so there is something to update.</summary>
+    [SystemFact]
+    public void Winget_finds_an_update_and_installs_it()
+    {
+        if (AppPackages.InstallFolder("Microsoft.DesktopAppInstaller_8wekyb3d8bbwe") is null)
+        {
+            return;
+        }
+        var tool = Winget.FindTool();
+        int Run(string arguments) => SystemCommand.Run(tool, arguments, TimeSpan.FromMinutes(5));
+        try
+        {
+            Assert.Equal(0, Run("install --id jqlang.jq --exact --version 1.7.1 --silent --accept-package-agreements --accept-source-agreements"));
+
+            var update = Assert.Single(Winget.FindUpdates(), u => u.Program.Id == "jqlang.jq");
+            Assert.Equal(("1.7.1", true), (update.Installed, update.Suggested));
+            Assert.NotEqual(update.Installed, update.Available);
+            Assert.NotEmpty(update.Name);
+
+            Assert.False(Winget.Update(update));
+            Assert.DoesNotContain(Winget.FindUpdates(), u => u.Program.Id == "jqlang.jq");
+        }
+        finally
+        {
+            Run("uninstall --id jqlang.jq --exact --silent --accept-source-agreements");
+        }
+    }
+
     /// <summary>Downloads a program of 1 MB and removes it again.</summary>
     [SystemFact]
     public void Winget_lists_programs_and_installs_one()
