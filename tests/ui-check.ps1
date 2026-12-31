@@ -448,6 +448,40 @@ Save-Screenshot '35-crash-history'
     Find-Named 'Close' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
 }).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
+# A program that keeps the PC awake, and the timers that may wake it.
+$awakeCode = @'
+$kernel = Add-Type -PassThru -Namespace Native -Name Awake -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint state);'
+$kernel::SetThreadExecutionState([uint32] 2147483649) # until changed, the PC
+Start-Sleep -Seconds 600
+'@
+$awake = Start-Process powershell.exe "-NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($awakeCode)))" -WindowStyle Hidden -PassThru
+Wait-For 'the program that keeps the PC awake' { (powercfg.exe /requests) -like '*powershell.exe*' } 60 | Out-Null
+function Get-WakeTimers {
+    if ((powercfg.exe /qh SCHEME_CURRENT SUB_SLEEP RTCWAKE | Out-String) -notmatch 'Current AC Power Setting Index: 0x([0-9a-f]+)') {
+        throw 'The wake timers cannot be read.'
+    }
+    [Convert]::ToInt32($Matches[1], 16)
+}
+powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1
+powercfg.exe /setactive SCHEME_CURRENT
+if ((Get-WakeTimers) -ne 1) { throw 'The wake timers could not be turned on for the check.' }
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('sleep & battery')
+Click-Button 'Open Sleep & Battery'
+Wait-For 'the program in the tool' { Find-Named 'powershell.exe' -AlsoOffscreen } 60 | Out-Null
+$toggle = $null
+$switch = Wait-For 'switch of the timers' {
+    Find-Named 'Timers of programs and tasks*' -AlsoOffscreen |
+        Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+} 120
+Save-Screenshot '38-sleep'
+$switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Click-Button 'Save'
+Click-Button 'Done - Close'
+Wait-For 'the result of the timers' { Find-Named 'Sleep & Battery: turned off Timers of programs and tasks' } | Out-Null
+if ((Get-WakeTimers) -ne 0) { throw 'The wake timers are not turned off.' }
+$awake.Kill()
+
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('seconds')
 $onBefore = [int] (Wait-For 'summary before the right-click menu' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
 RightClick-Text 'Seconds in the Clock'
