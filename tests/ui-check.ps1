@@ -348,7 +348,9 @@ foreach ($expected in 'hidden', 'shown') {
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('no such tweak')
 Wait-For 'the search before the click in the sidebar' { Find-Named 'No tweaks match*' } | Out-Null
 Click-Button 'Go to Privacy & Ads'
-Start-Sleep -Seconds 1
+Wait-For 'the cards after the search has ended' { Find-Named 'Remove Lock Screen Ads' } | Out-Null
+# This card is too far down to be on screen without a search.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('recall snapshots')
 Click-Button 'What Disable Recall Snapshots changes'
 Click-Button 'Run'
 Click-Button 'Done - Close'
