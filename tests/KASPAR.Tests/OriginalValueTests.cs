@@ -94,9 +94,10 @@ public sealed class OriginalValueTests : IDisposable
         Assert.Equal(2, this[HKLM, "Policy"]);
         Assert.Null(this[HKCU, "Text"]);
 
-        // Nothing is remembered any more, so a second time gives the Windows defaults.
+        // Nothing is remembered any more, so what is still on goes to the Windows default. The rest is not from the tweak.
         Tweak.Revert(_registry, Store());
         Assert.Equal(1, this[HKCU, "WithDefault"]);
+        Assert.Equal(2, this[HKLM, "Policy"]);
         Assert.Equal(TweakState.Off, Tweak.GetState(_registry));
     }
 
@@ -141,6 +142,27 @@ public sealed class OriginalValueTests : IDisposable
         Tweak.Revert(_registry, Store());
         Assert.Equal(1, this[HKCU, "WithDefault"]);
         Assert.Null(this[HKLM, "Policy"]);
+    }
+
+    [Fact]
+    public void Revert_of_a_tweak_that_was_never_on_keeps_the_users_values()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        this[HKLM, "Policy"] = 2;
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(7, this[HKCU, "WithDefault"]);
+        Assert.Equal(2, this[HKLM, "Policy"]);
+        Assert.Equal(2, _registry.Values.Count);
+    }
+
+    [Fact]
+    public void Reverting_twice_keeps_the_users_values()
+    {
+        this[HKCU, "WithDefault"] = 7;
+        Tweak.Apply(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        Tweak.Revert(_registry, Store());
+        Assert.Equal(7, this[HKCU, "WithDefault"]);
     }
 
     [Fact]
@@ -335,10 +357,21 @@ public sealed class OriginalValueTests : IDisposable
     }
 
     [Fact]
-    public void Microphone_without_a_saved_volume_goes_to_zero()
+    public void Microphone_without_a_saved_volume_is_left_alone()
     {
         var mic = new FakeMicrophone("a") { Level = 0.8f, Muted = true };
+        var error = Assert.Throws<InvalidOperationException>(() => MicrophoneVolume.Revert(new FakeMicrophones(mic), Store()));
+        Assert.Contains("no earlier volume", error.Message);
+        Assert.Equal((0.8f, true), (mic.Level, mic.Muted));
+    }
+
+    [Fact]
+    public void Microphone_with_a_damaged_saved_volume_is_left_alone()
+    {
+        var mic = new FakeMicrophone("a") { Level = 0.8f, Muted = true };
+        Store().Save(new Dictionary<string, SavedValue?> { [@"Microphone\a\Level"] = new(null, "loud") });
         MicrophoneVolume.Revert(new FakeMicrophones(mic), Store());
-        Assert.Equal((0f, false), (mic.Level, mic.Muted));
+        Assert.Equal((0.8f, true), (mic.Level, mic.Muted));
+        Assert.Empty(Store().Ids(""));
     }
 }

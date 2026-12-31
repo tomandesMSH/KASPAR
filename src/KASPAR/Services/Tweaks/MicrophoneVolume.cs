@@ -51,7 +51,7 @@ internal static partial class MicrophoneVolume
 
     /// <summary>
     /// Goes by the microphones that were changed, not by the ones that are the default now: the user may have switched
-    /// to another one since, and its volume is none of our business. Falls back to 0% for the default ones when nothing is known.
+    /// to another one since, and its volume is none of our business. Changes nothing when no earlier volume is known.
     /// </summary>
     internal static void Revert(IMicrophones mics, OriginalValueStore originals)
     {
@@ -59,11 +59,7 @@ internal static partial class MicrophoneVolume
             .Select(id => id[IdPrefix.Length..^LevelSuffix.Length]).ToList();
         if (changed.Count == 0)
         {
-            foreach (var mic in mics.Defaults())
-            {
-                Revert(mic, originals);
-            }
-            return;
+            throw new InvalidOperationException("no earlier volume is saved, so the microphone was left as it is.");
         }
 
         var missing = 0;
@@ -106,14 +102,16 @@ internal static partial class MicrophoneVolume
         mic.Muted = false;
     }
 
-    /// <summary>Falls back to 0% when the earlier volume of this microphone is not known.</summary>
+    /// <summary>Leaves the microphone as it is when the saved volume is damaged.</summary>
     private static void Revert(IMicrophone mic, OriginalValueStore originals)
     {
         var (levelId, mutedId) = StoreIds(mic);
-        var known = float.TryParse(originals.Find(levelId)?.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var level)
-            && level is >= 0 and <= 1;
-        mic.Level = known ? level : 0;
-        mic.Muted = known && originals.Find(mutedId)?.Number == 1;
+        if (float.TryParse(originals.Find(levelId)?.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var level)
+            && level is >= 0 and <= 1)
+        {
+            mic.Level = level;
+            mic.Muted = originals.Find(mutedId)?.Number == 1;
+        }
         originals.Remove([levelId, mutedId]);
     }
 

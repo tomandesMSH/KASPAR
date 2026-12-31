@@ -174,7 +174,12 @@ internal sealed class RegistryTweak(params RegValue[] values)
     {
         foreach (var v in values)
         {
-            var target = originals.Find(v.Id) is { } saved ? saved.Value : v.RevertValue;
+            var saved = originals.Find(v.Id);
+            if (saved is null && !v.IsApplied(registry))
+            {
+                continue; // Not from this tweak: the user's own choice, or the default already.
+            }
+            var target = saved is not null ? saved.Value : v.RevertValue;
             if (target is null)
             {
                 registry.DeleteValue(v.Hive, v.Path, v.Name);
