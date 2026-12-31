@@ -607,6 +607,24 @@ Wait-For 'the repair in the status line' { Find-Named 'Fix Problems: repaired Pr
 if (Test-Path $printJob) { throw 'The print job is still there.' }
 if ((Get-Service Spooler).Status -ne 'Running') { throw 'The print service does not run.' }
 
+# DISM may take a while for the list and for the change.
+function Test-Telnet { [bool] (dism.exe /Online /English /Get-FeatureInfo /FeatureName:TelnetClient | Select-String '^State : Enabled') }
+$telnetBefore = Test-Telnet
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('windows features')
+Click-Button 'Open Windows Features'
+$switch = Wait-For 'the switch of the Telnet client' {
+    Find-Named 'Telnet Client' -AlsoOffscreen |
+        Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+} 120
+Save-Screenshot '30-windows-features'
+$switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Click-Button 'Save'
+Click-Button 'Done - Close' -seconds 300
+$expected = if ($telnetBefore) { 'off' } else { 'on' }
+Wait-For 'the feature in the status line' { Find-Named "Windows Features: turned $expected Telnet Client*" } | Out-Null
+if ((Test-Telnet) -eq $telnetBefore) { throw 'The Telnet client did not change.' }
+
 # A backup without the drivers, because SystemTests.cs already saves those. Nothing in it can be put back.
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('reinstall')
 Click-Button 'Open Back Up for Reinstall'
