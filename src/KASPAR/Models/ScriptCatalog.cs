@@ -76,6 +76,83 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "explorerads",
+                    Name = "Remove File Explorer Ads",
+                    Description = "No offers for OneDrive and the like in File Explorer",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.ExplorerAds.Apply,
+                    Revert = TweakLibrary.ExplorerAds.Revert,
+                    Detect = TweakLibrary.ExplorerAds.GetState,
+                    RegistryValues = TweakLibrary.ExplorerAds,
+                },
+                new()
+                {
+                    Id = "feedback",
+                    Name = "No Feedback Requests",
+                    Description = "Windows no longer asks for your opinion",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.FeedbackRequests.Apply,
+                    Revert = TweakLibrary.FeedbackRequests.Revert,
+                    Detect = TweakLibrary.FeedbackRequests.GetState,
+                    RegistryValues = TweakLibrary.FeedbackRequests,
+                },
+                new()
+                {
+                    Id = "activityhistory",
+                    Name = "Disable Activity History",
+                    Description = "Windows no longer records what you open",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.ActivityHistory.Apply,
+                    Revert = TweakLibrary.ActivityHistory.Revert,
+                    Detect = TweakLibrary.ActivityHistory.GetState,
+                    RegistryValues = TweakLibrary.ActivityHistory,
+                },
+                new()
+                {
+                    Id = "languagelist",
+                    Name = "Hide Language List",
+                    Description = "Turns off the Windows setting that shows it to websites",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.LanguageList.Apply,
+                    Revert = TweakLibrary.LanguageList.Revert,
+                    Detect = TweakLibrary.LanguageList.GetState,
+                    RegistryValues = TweakLibrary.LanguageList,
+                },
+                new()
+                {
+                    Id = "apptracking",
+                    Name = "Don't Track App Launches",
+                    Description = "Also empties the most used apps in Start",
+                    Tag = ScriptTag.Moderate,
+                    Apply = TweakLibrary.AppLaunchTracking.Apply,
+                    Revert = TweakLibrary.AppLaunchTracking.Revert,
+                    Detect = TweakLibrary.AppLaunchTracking.GetState,
+                    RegistryValues = TweakLibrary.AppLaunchTracking,
+                },
+                new()
+                {
+                    Id = "typinghistory",
+                    Name = "No Typing Dictionary",
+                    Description = "Windows no longer learns from what you type or write",
+                    Tag = ScriptTag.Moderate,
+                    Apply = TweakLibrary.TypingHistory.Apply,
+                    Revert = TweakLibrary.TypingHistory.Revert,
+                    Detect = TweakLibrary.TypingHistory.GetState,
+                    RegistryValues = TweakLibrary.TypingHistory,
+                },
+                new()
+                {
+                    Id = "onlinespeech",
+                    Name = "Disable Online Speech",
+                    Description = "Your voice is not sent to Microsoft; no voice typing",
+                    Tag = ScriptTag.Moderate,
+                    Apply = TweakLibrary.OnlineSpeech.Apply,
+                    Revert = TweakLibrary.OnlineSpeech.Revert,
+                    Detect = TweakLibrary.OnlineSpeech.GetState,
+                    RegistryValues = TweakLibrary.OnlineSpeech,
+                },
+                new()
+                {
                     Id = "recall",
                     Name = "Disable Recall Snapshots",
                     Description = "Stops Recall from saving pictures of your screen",

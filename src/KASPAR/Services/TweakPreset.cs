@@ -7,8 +7,9 @@ internal sealed record TweakPreset(string Name, string Description, IReadOnlyLis
 
     public static IReadOnlyList<TweakPreset> All { get; } =
     [
-        new("Less ads and tracking", "Turns off ads, suggestions, web results in Search and Recall snapshots.",
-            ["disableadid", "startads", "disabledynsrch", "lockscreenads", "setupreminders", "suggestedapps", "recall", "localsearch"]),
+        new("Less ads and tracking", "Turns off ads, suggestions, feedback requests, web results in Search, activity history and Recall snapshots.",
+            ["disableadid", "startads", "disabledynsrch", "lockscreenads", "setupreminders", "explorerads", "feedback",
+                "activityhistory", "languagelist", "suggestedapps", "recall", "localsearch"]),
         new("Less AI", "Turns off Recall snapshots, Click to Do and the AI in Notepad, Paint, the right-click menu and browsers.",
             ["recall", "clicktodo", "notepadai", "paintai", "browserai", "askcopilotdisable"]),
         new("Cleaner taskbar and menus", "Removes things Windows 11 added and brings the full right-click menu back.",
