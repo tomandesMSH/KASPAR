@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>67 tweaks, nothing hidden</h2>
+        <h2>68 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -852,6 +852,8 @@ const CATALOG = [
   { app: "System & Performance", name: "System and performance", open: false, items: [
     { id: "powerplan", app: "Power Plan Manager", appDesc: "Switch to high-performance or battery saver anytime", interactive: true,
       name: "Power plan manager", desc: "Create, switch and delete power plans, like high performance or battery saver, or bring back one that Windows is missing.", tag: "Safe", docs: "powerplan", note: "Calls powrprof.dll directly to duplicate, rename, activate, delete or restore a scheme." },
+    { id: "sleepbattery", app: "Sleep & Battery", appDesc: "Why the PC wakes up or stays awake, and battery wear", interactive: true,
+      name: "Sleep and battery", desc: "Shows which program keeps the PC awake right now, what woke it in the last 30 days and how worn the battery is. Switches decide which devices and timers may wake it.", tag: "Safe", docs: null, note: "Nothing changes until you save, and every switch can be turned back. The switch for timers applies to the power plan in use. Many newer laptops sleep in a different way, and Windows does not record there what woke them." },
     { id: "startupapps", app: "Startup Apps", appDesc: "Choose which programs start with Windows", interactive: true,
       name: "Startup apps", desc: "Lists the programs, Store apps and scheduled tasks that start with Windows and turns each one on or off. Nothing is uninstalled.", tag: "Safe", docs: null, note: "Uses the same switch as Task Manager: under Explorer\\StartupApproved, the State value of a Store app, or the switch of the task in the Task Scheduler. Apps set by a policy and the tasks of Windows itself are not listed. The startup entry itself stays, so you can turn it on again at any time." },
     { id: "services", app: "Background Services", appDesc: "Turns off telemetry, Xbox, fax and others you do not use", interactive: true,
