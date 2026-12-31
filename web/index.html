@@ -868,7 +868,7 @@ const CATALOG = [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}", SZ, "\"\"", "deleted"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{241F3F77-3B9E-4C64-8E2E-1A7C62C2F1AE}", SZ, "\"\"", "deleted") ] },
     { id: "micvolume", app: "Max Microphone Volume", appDesc: "Sets your microphone volume to 100% and unmutes it",
-      name: "Max microphone volume", desc: "Sets your default microphone, and the one for calls, to 100% and unmutes them.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, or sets it to 0% if KASPAR does not know it." },
+      name: "Max microphone volume", desc: "Sets your default microphone, and the one for calls, to 100% and unmutes them.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, and changes nothing if KASPAR does not know it." },
     { id: "gamerecording", app: "Disable Game Recording", appDesc: "Stops Game Bar from recording in the background",
       name: "Disable game recording", desc: "Stops Xbox Game Bar from capturing games, also in the background.", tag: "Safe", docs: null, writes: [
       r(HKCU, "System\\GameConfigStore", "GameDVR_Enabled", DW, "0", "1"),
@@ -939,7 +939,7 @@ $("d-body").addEventListener("click", e => {
   selected.has(id) ? selected.delete(id) : selected.add(id);
   syncDemo();
 });
-$("d-all").addEventListener("click", () => { allItems.forEach(i => selected.add(i.id)); syncDemo(); });
+$("d-all").addEventListener("click", () => { allItems.filter(i => !i.interactive).forEach(i => selected.add(i.id)); syncDemo(); });
 $("d-none").addEventListener("click", () => { selected.clear(); syncDemo(); });
 
 function syncDemo() {
