@@ -108,4 +108,15 @@ public class SearchTests
         Assert.Equal("1/2", category.ShortOnSummary);
         Assert.Contains(nameof(category.ShortOnSummary), changed);
     }
+
+    /// <summary>Run would open every tool one after another, and a single card without Revert turns that button off.</summary>
+    [Fact]
+    public void Select_all_takes_every_tweak_that_can_be_reverted_and_no_tool()
+    {
+        var cards = ScriptCatalog.Categories.SelectMany(c => c.Scripts).Select(s => new ScriptCardViewModel(s, 26100)).ToList();
+        var selected = cards.Where(c => c.IsInSelectAll).ToList();
+        Assert.DoesNotContain(selected, c => c.IsTool);
+        Assert.All(selected, c => Assert.NotNull(c.Definition.Revert));
+        Assert.Equal(cards.Count(c => !c.IsTool), selected.Count);
+    }
 }

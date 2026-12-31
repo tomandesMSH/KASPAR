@@ -80,6 +80,8 @@ public sealed class ScriptCardViewModel : INotifyPropertyChanged
     /// <summary>Tools open a dialog of their own and are never on or off, so their card has a button instead of a state.</summary>
     public bool IsTool => Definition.Interactive;
     public bool HasState => !IsTool;
+    /// <summary>Select All leaves tools out: Run would open one window after another, and Revert would be off.</summary>
+    public bool IsInSelectAll => IsUsable && !IsTool;
     public string OpenLabel => $"Open {Name}";
 
     public bool QuickActionReverts => State == TweakState.On && Definition.Revert is not null;

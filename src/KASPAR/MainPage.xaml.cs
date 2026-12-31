@@ -387,7 +387,7 @@ public sealed partial class MainPage : Page
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var card in _categories.SelectMany(c => c.VisibleScripts).Where(c => c.IsUsable))
+        foreach (var card in _categories.SelectMany(c => c.VisibleScripts).Where(c => c.IsInSelectAll))
         {
             card.IsSelected = true;
         }
