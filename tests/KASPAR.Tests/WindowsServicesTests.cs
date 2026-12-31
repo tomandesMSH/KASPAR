@@ -40,6 +40,11 @@ public sealed class WindowsServicesTests : IDisposable
 
     private bool Set(string name, bool on) => WindowsServices.Set(Service(name), on, _registry, Originals, Run);
 
+    /// <summary>A longer one is cut off in the window, and with it what the user should know.</summary>
+    [Fact]
+    public void Descriptions_fit_in_the_window() =>
+        Assert.All(WindowsServices.Known, s => Assert.InRange(s.Description.Length, 1, 56));
+
     [Fact]
     public void Lists_only_what_this_Windows_has()
     {
@@ -141,7 +146,8 @@ public sealed class WindowsServicesTests : IDisposable
     public void The_print_service_is_turned_off_and_on_again()
     {
         var registry = new SystemRegistry();
-        Assert.Equal(0, SystemCommand.Run("sc.exe", "config Spooler start= delayed-auto", TimeSpan.FromMinutes(1)));
+        // Windows does not allow a delayed start for this one.
+        Assert.Equal(0, SystemCommand.Run("sc.exe", "config Spooler start= auto", TimeSpan.FromMinutes(1)));
         int RunTool(string tool, string arguments) => SystemCommand.Run(tool, arguments, TimeSpan.FromMinutes(2));
 
         Assert.False(WindowsServices.Set(Service("Printing"), false, registry, Originals, RunTool));
@@ -149,7 +155,7 @@ public sealed class WindowsServicesTests : IDisposable
         Assert.False(WindowsServices.List().Single(s => s.Service.Name == "Printing").IsOn);
 
         Assert.False(WindowsServices.Set(Service("Printing"), true, registry, Originals, RunTool));
-        Assert.Equal("delayed-auto", WindowsServices.CurrentStart(registry, "Spooler"));
+        Assert.Equal("auto", WindowsServices.CurrentStart(registry, "Spooler"));
         // 1056: it is running already.
         Assert.Equal(1056, RunTool("sc.exe", "start Spooler"));
     }

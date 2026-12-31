@@ -23,18 +23,18 @@ internal static class WindowsServices
     [
         new("Telemetry", "Sends usage data to Microsoft", ("DiagTrack", Automatic)),
         new("Error Reporting", "Sends reports about crashed programs to Microsoft", ("WerSvc", Manual)),
-        new("Location", "Off: no app knows where you are, and the time zone is not set by itself", ("lfsvc", Manual)),
+        new("Location", "Tells apps where you are and sets the time zone", ("lfsvc", Manual)),
         new("Downloaded Maps", "Keeps offline maps up to date", ("MapsBroker", Delayed)),
         new("Retail Demo", "Only for PCs on display in a shop", ("RetailDemo", Manual)),
         // Off from the start on Windows for home and office PCs, so on means that something turned it on.
         new("Remote Registry", "Lets other PCs change settings of this one. Off is safer", ("RemoteRegistry", Manual)),
-        new("Xbox", "Sign-in, saved games and multiplayer of Xbox games. Keep it on for Game Pass",
+        new("Xbox", "Needed for Game Pass, saved games and multiplayer",
             ("XblAuthManager", Manual), ("XblGameSave", Manual), ("XboxNetApiSvc", Manual)),
-        new("Media Player Sharing", "Shares the library of the old Media Player with other devices", ("WMPNetworkSvc", Manual)),
+        new("Media Player Sharing", "Shares the music of the old player with other devices", ("WMPNetworkSvc", Manual)),
         new("Fax", "Sends and receives faxes", ("Fax", Manual)),
         new("Printing", "Off: nothing can be printed, not even to a PDF file", ("Spooler", Automatic)),
-        new("Search Index", "Off: less work in the background, but searching files and Outlook is slow", ("WSearch", Delayed)),
-        new("SysMain", "Loads programs you use often in advance. Can keep an old hard drive busy", ("SysMain", Automatic)),
+        new("Search Index", "Off: searching files and Outlook becomes slow", ("WSearch", Delayed)),
+        new("SysMain", "Loads programs in advance. Can keep a hard drive busy", ("SysMain", Automatic)),
     ];
 
     public static IReadOnlyList<ServiceState> List() => List(new SystemRegistry());
