@@ -390,9 +390,18 @@ public sealed class SystemTests : IDisposable
         var looked = Directory.CreateDirectory(Path.Combine(_dir, "looked")).FullName;
         File.WriteAllBytes(Path.Combine(elsewhere, "linked.bin"), new byte[size]);
         File.WriteAllBytes(Path.Combine(looked, "normal.bin"), new byte[size]);
-        SystemCommand.Run("cmd.exe", $"/c mklink /J \"{Path.Combine(looked, "link")}\" \"{elsewhere}\"", TimeSpan.FromMinutes(1));
-        Assert.True(File.Exists(Path.Combine(looked, "link", "linked.bin")), "The link was not made.");
-        Assert.Equal(size, SpaceUsage.Scan(looked).Size);
+        var link = Path.Combine(looked, "link");
+        SystemCommand.Run("cmd.exe", $"/c mklink /J \"{link}\" \"{elsewhere}\"", TimeSpan.FromMinutes(1));
+        try
+        {
+            Assert.True(File.Exists(Path.Combine(link, "linked.bin")), "The link was not made.");
+            Assert.Equal(size, SpaceUsage.Scan(looked).Size);
+        }
+        finally
+        {
+            // Deleting the whole folder at the end fails if it has such a link in it.
+            Directory.Delete(link);
+        }
 
         var zeros = Path.Combine(looked, "zeros.bin");
         File.WriteAllBytes(zeros, new byte[size]);
