@@ -386,6 +386,42 @@ if (-not (Test-Path $newFile)) { throw 'The new temporary file is gone too.' }
 if (Test-Path $browserCache) { throw 'The browser cache is still there.' }
 if (-not (Test-Path $browserCookies)) { throw 'The cookies are gone with the browser cache.' }
 
+# A small drive for the space tool, because looking at all of C: takes minutes. Choosing it also stops the search on C:.
+$spaceFolder = Join-Path $env:TEMP 'kaspar-ui-check-space'
+New-Item -ItemType Directory -Force "$spaceFolder\Games\Saves" | Out-Null
+[IO.File]::WriteAllBytes("$spaceFolder\Games\Saves\big.pak", [byte[]]::new(5MB))
+[IO.File]::WriteAllBytes("$spaceFolder\film.mkv", [byte[]]::new(3MB))
+subst.exe K: $spaceFolder
+if ($LASTEXITCODE -ne 0) { throw 'The drive K: could not be made.' }
+function Select-InBox([string] $box, [string] $item) {
+    $found = Wait-For "list '$box'" {
+        Find-Named $box | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ComboBox' } | Select-Object -First 1
+    }
+    $found.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    (Wait-For "'$item' in the list" {
+        Find-Named $item | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ListItem' } | Select-Object -First 1
+    }).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('what uses my space')
+Click-Button 'Open What Uses My Space'
+Wait-For 'the progress on C:' { Find-Named '* files so far, *' } | Out-Null
+Select-InBox 'Drive' 'K:'
+Wait-For 'the size of the small drive' { Find-Named 'K:\ - 8.0 MB' } | Out-Null
+Save-Screenshot '36-space'
+Click-Button 'Games, 5.0 MB'
+Click-Button 'Saves, 5.0 MB'
+Wait-For 'the file in the folder' { Find-Named 'big.pak, 5.0 MB' } | Out-Null
+Click-Button 'Up one folder'
+Click-Button 'Up one folder'
+Wait-For 'the drive again' { Find-Named 'K:\ - 8.0 MB' } | Out-Null
+Select-InBox 'What to show' 'Largest files'
+Wait-For 'the largest file of all folders' { Find-Named 'big.pak, 5.0 MB' } | Out-Null
+Save-Screenshot '37-largest-files'
+(Wait-For 'close button of the space tool' {
+    Find-Named 'Close' | Where-Object { $_.Current.AutomationId -eq 'CloseButton' } | Select-Object -First 1
+}).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+subst.exe K: /D
+
 # Only reads. The drives of this machine are virtual, so just the size and the letter are sure to be there.
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('bitlocker')
 Click-Button 'Open Drives & BitLocker'
