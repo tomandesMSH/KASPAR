@@ -647,6 +647,18 @@ Wait-For 'the problem with the passwords' { Find-Named 'The two passwords are no
 Save-Screenshot '22-local-account'
 (Wait-For 'cancel button of the account' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
+# Only looked at here. The command line further down turns everything off.
+Click-Button 'Profile'
+Click-Button 'Turn off what KASPAR turned on...' 'MenuItem'
+Wait-For 'the tweak from before in the list' {
+    Find-Named 'Disable Recall Snapshots' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } |
+        Select-Object -First 1
+} | Out-Null
+Wait-For 'the button that turns everything off' { Find-Named 'Turn off (*)' } | Out-Null
+Save-Screenshot '29-turn-off-all'
+(Wait-For 'cancel button of the list' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+
 # The window must not close in the middle of something. Whether the restore point works does not matter here.
 Click-Button 'Restore Point'
 Start-Sleep -Milliseconds 200
@@ -680,4 +692,13 @@ if ((Run-Command '--reapply' 0) -notlike '*Detailed Shutdown: turned on again*')
 if ((Run-Command '--list' 0) -notmatch '(?m)^On +detailedsd ') { throw 'The tweak is not on again.' }
 Run-Command "--revert `"$commandProfile`"" 0 | Out-Null
 if ((Run-Command '--list' 0) -notmatch '(?m)^Off +detailedsd ') { throw 'The command line did not turn the tweak off.' }
+# The user's own dark mode was not turned on with KASPAR, so it has to stay.
+$themes = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+foreach ($name in 'AppsUseLightTheme', 'SystemUsesLightTheme') { Set-ItemProperty $themes $name 0 -Type DWord }
+Run-Command "--apply `"$commandProfile`"" 0 | Out-Null
+if ((Run-Command '--revert-all' 0) -notlike '*Detailed Shutdown: turned off*') { throw 'The command line did not turn everything off.' }
+$list = Run-Command '--list' 0
+if ($list -notmatch '(?m)^Off +detailedsd ') { throw 'The tweak is still on.' }
+if ($list -notmatch '(?m)^On +darkmode ') { throw 'A setting that KASPAR did not change was turned off.' }
+if ((Run-Command '--revert-all' 0) -notlike '*Nothing that was turned on*') { throw 'There is still something to turn off.' }
 Run-Command '--apply no-such-file.json' 2 | Out-Null
