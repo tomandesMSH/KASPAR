@@ -16,13 +16,20 @@ public partial class App : Application
     public App()
     {
         // Must run before anything else - handles Velopack's own install/update lifecycle hooks.
-        VelopackApp.Build().Run();
+        // Uninstalling must not leave an entry behind that starts a program that is gone.
+        VelopackApp.Build().OnBeforeUninstallFastCallback(_ => RevertCheck.RemoveEntry()).Run();
 
         // Before any window or administrator prompt, because a script may be waiting for the exit code.
         var args = Environment.GetCommandLineArgs()[1..];
         if (CommandLine.IsCommand(args))
         {
             Environment.Exit(CommandLine.Run(args));
+        }
+        // Windows starts this at sign-in, so it must not ask for administrator rights either.
+        if (args is [RevertCheck.Argument])
+        {
+            RevertCheck.Run();
+            Environment.Exit(0);
         }
 
         InitializeComponent();

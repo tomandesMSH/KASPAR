@@ -23,7 +23,7 @@ internal sealed record StartupApp(
 /// </summary>
 internal static class StartupApps
 {
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunKey32 = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
     private const string Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
     private const string PackagedApps = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
@@ -51,6 +51,10 @@ internal static class StartupApps
             .Concat(tasks)
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+
+    /// <summary>The program that the user's own Run key lists under this name, or null.</summary>
+    internal static StartupApp? FindInUserRun(IRegistry registry, string name) =>
+        FromKey(registry, RegistryHive.CurrentUser, RunKey, "Run").FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     public static void SetEnabled(StartupApp app, bool enabled)
     {
