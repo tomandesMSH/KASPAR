@@ -529,6 +529,21 @@ foreach ($expected in 'Windows stays on *', 'Windows may move to a newer version
     $isLocked = (Test-Path $updatePolicy) -and (Get-Item $updatePolicy).GetValue('TargetReleaseVersion') -eq 1
     if ($isLocked -ne ($expected -like '*stays*')) { throw "The policy for the version does not fit: $expected" }
 }
+# A policy for another version, like the one that is left after an upgrade by hand.
+if (-not (Test-Path $updatePolicy)) { New-Item -Path $updatePolicy -Force | Out-Null }
+Set-ItemProperty $updatePolicy TargetReleaseVersion 1 -Type DWord
+Set-ItemProperty $updatePolicy TargetReleaseVersionInfo '1909' -Type String
+Click-Button 'Open Windows Updates'
+$box = Wait-For 'the box for the other version' {
+    Find-Named 'Keep the policy for 1909' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+}
+Save-Screenshot '30-version-policy'
+$box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Click-Button 'Apply'
+Wait-For 'the removed policy in the status line' { Find-Named 'Windows Updates: Windows may move to a newer version again' } | Out-Null
+if ((Get-Item $updatePolicy).GetValueNames() -like 'TargetReleaseVersion*') { throw 'The policy for the other version is still there.' }
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
 Start-Sleep -Seconds 1 # until all cards are back, or the page scrolls to where the next category was before
 
@@ -604,20 +619,32 @@ Start-Sleep -Seconds 1
 Save-Screenshot '26-backup'
 Click-Button 'Back up (2)'
 Click-Button 'Done - Close' -seconds 120
-Wait-For 'the backup in the status line' { Find-Named 'Back Up for Reinstall: * program(s) listed; *saved in *' } | Out-Null
+Wait-For 'the backup in the status line' { Find-Named 'Back Up for Reinstall: * program(s) listed*; *saved in *' } | Out-Null
 $backup = Get-ChildItem ([Environment]::GetFolderPath('MyDocuments')) -Directory -Filter 'KASPAR backup *' | Select-Object -First 1
 if (-not $backup) { throw 'There is no folder with the backup.' }
 if ((Get-Content (Join-Path $backup.FullName 'Programs.txt')).Count -lt 10) { throw 'The list of programs is too short.' }
+# Whether there is something for winget depends on the build machine, so the file is replaced by a known one below.
+$wingetFile = Join-Path $backup.FullName 'winget.json'
+if (Test-Path $wingetFile) {
+    Write-Host "winget knows $(((Get-Content $wingetFile -Raw | ConvertFrom-Json).Sources.Packages).Count) programs here."
+    Remove-Item $wingetFile
+} else { Write-Host 'winget listed no programs here.' }
 Click-Button 'Open Back Up for Reinstall'
 Click-Button 'Restore...'
-Wait-For 'a restore window without anything to restore' { Find-Named 'No drivers or Wi-Fi networks from a backup in *' } | Out-Null
+Wait-For 'a restore window without anything to restore' { Find-Named 'No drivers, Wi-Fi networks or programs from a backup in *' } | Out-Null
 (Wait-For 'cancel button of the restore' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 # With something in it, the newest backup is offered. It is not restored: this machine has no Wi-Fi.
 New-Item -ItemType Directory (Join-Path $backup.FullName 'Wi-Fi') | Out-Null
 Set-Content (Join-Path $backup.FullName 'Wi-Fi\test.xml') '<WLANProfile/>'
+Set-Content $wingetFile '{"Sources":[{"SourceDetails":{"Name":"winget"},"Packages":[{"PackageIdentifier":"jqlang.jq"}]}]}'
 Click-Button 'Open Back Up for Reinstall'
 Click-Button 'Restore...'
 Wait-For 'the backup to restore' { Find-Named "Backup: $($backup.FullName)" } | Out-Null
+Wait-For 'the programs to restore' {
+    Find-Named 'Programs' |
+        Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } | Select-Object -First 1
+} | Out-Null
+# Only Wi-Fi is ticked from the start; installing programs takes long.
 Wait-For 'the button to restore' { Find-Named 'Restore (1)' } | Out-Null
 Save-Screenshot '27-restore'
 (Wait-For 'cancel button of the restore' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
