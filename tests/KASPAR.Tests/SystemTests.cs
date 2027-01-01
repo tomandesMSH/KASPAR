@@ -529,6 +529,50 @@ public sealed class SystemTests : IDisposable
         Assert.All(SleepWake.Causes(), c => Assert.NotEmpty(c.Title));
     }
 
+    private SecurityFinding Finding(string name) => SecurityCheck.Read().SelectMany(p => p.Findings).First(f => f.Name == name);
+
+    [SystemFact]
+    public void An_exclusion_from_the_virus_scan_is_found_and_removed()
+    {
+        // The name tries to be a command.
+        var folder = @"C:\KASPAR check $(1+1) 'quoted' ’; exit 7 #";
+        var add = SecurityCheck.RemoveExclusionArguments("ExclusionPath", folder).Split(' ');
+        var script = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(add[^1])).Replace("Remove-MpPreference", "Add-MpPreference");
+        add[^1] = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+        var (code, output) = SystemCommand.Read(@"WindowsPowerShell\v1.0\powershell.exe", string.Join(' ', add), TimeSpan.FromMinutes(2));
+        Assert.True(code == 0, $"Windows did not add the exclusion (code {code}): {output}");
+
+        var fix = Finding(folder).Fix;
+        Assert.NotNull(fix);
+        Assert.True(fix.IsOn);
+        fix.Run();
+        Assert.DoesNotContain(SecurityCheck.Read().SelectMany(p => p.Findings), f => f.Name == folder);
+    }
+
+    [SystemFact]
+    public void The_firewall_can_be_turned_on_again()
+    {
+        static void Set(string state) =>
+            Assert.Equal(0, SystemCommand.Run("netsh.exe", $"advfirewall set allprofiles state {state}", TimeSpan.FromMinutes(1)));
+        try
+        {
+            Set("off");
+            var off = Finding("Firewall");
+            Assert.Equal(SecurityLevel.Problem, off.Level);
+            Assert.NotNull(off.Fix);
+            off.Fix.Run();
+            Assert.Equal(SecurityLevel.Good, Finding("Firewall").Level);
+        }
+        finally
+        {
+            Set("on");
+        }
+    }
+
+    [SystemFact]
+    public void The_security_of_this_PC_can_be_checked() =>
+        Assert.DoesNotContain(SecurityCheck.Read().SelectMany(p => p.Findings), f => f.Detail.StartsWith("Could not be checked"));
+
     [SystemFact]
     public void Installed_programs_can_be_listed() => Assert.NotEmpty(PcBackup.Programs(_registry));
 

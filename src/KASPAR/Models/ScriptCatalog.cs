@@ -793,6 +793,15 @@ public static class ScriptCatalog
                     Dialog = PcBackupDialog.ShowAsync,
                     Interactive = true,
                 },
+                new()
+                {
+                    Id = "securitycheck",
+                    Name = "Security Check",
+                    Description = "Finds protection that is off and traces of viruses",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = SecurityCheckDialog.ShowAsync,
+                    Interactive = true,
+                },
             },
         },
     };
