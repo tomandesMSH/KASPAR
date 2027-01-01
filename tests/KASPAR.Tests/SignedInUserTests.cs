@@ -55,6 +55,17 @@ public sealed class SignedInUserTests : IDisposable
     }
 
     [Fact]
+    public void Lists_only_the_settings_of_the_signed_in_user()
+    {
+        StoreOf(Anna).Save(Values(1));
+        StoreOf(null).Save(new Dictionary<string, SavedValue?> { [@"CurrentUser\Other"] = new(2, null) });
+
+        Assert.Equal([Id], StoreOf(Anna).Ids(@"CurrentUser\"));
+        Assert.Empty(StoreOf(Ben).Ids(@"CurrentUser\"));
+        Assert.Equal([@"CurrentUser\Other"], StoreOf(null).Ids(@"CurrentUser\"));
+    }
+
+    [Fact]
     public void Settings_saved_by_an_earlier_version_are_still_found()
     {
         new OriginalValueStore(StorePath).Save(Values(4));

@@ -77,8 +77,7 @@ internal static partial class StartupTasks
         };
     }
 
-    public static void SetEnabled(string taskPath, bool enabled) =>
-        SetEnabled(taskPath, enabled, (tool, arguments) => SystemCommand.Run(tool, arguments, TimeSpan.FromSeconds(30)));
+    public static int Run(string tool, string arguments) => SystemCommand.Run(tool, arguments, TimeSpan.FromSeconds(30));
 
     internal static void SetEnabled(string taskPath, bool enabled, PcBackup.Runner run)
     {
