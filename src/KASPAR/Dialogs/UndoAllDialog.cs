@@ -47,8 +47,8 @@ internal static class UndoAllDialog
         AddSection("Tweaks to turn off", tweaks, s => s.Name);
         AddSection("Changes made with the tools", toolChanges, s => $"{s.Name} \u2192 {s.Description}");
         content.Children.Add(Text(
-            "What was on before KASPAR stays on. Other changes made with the tools, such as power plans or Windows features, "
-            + "stay too. Open the tool to change them back.", 0.7));
+            "What was on before KASPAR stays on. Power plans you created stay too, and so do the options of the power button. "
+            + "Open the tool to change them. Windows features can take some minutes and may need a restart.", 0.7));
 
         var dialog = new ContentDialog
         {

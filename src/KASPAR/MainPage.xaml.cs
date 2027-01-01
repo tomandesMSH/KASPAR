@@ -487,8 +487,19 @@ public sealed partial class MainPage : Page
     {
         RefreshStates();
         var found = _applied.FindToUndo(_allCards.Select(c => c.Definition), _registry, OriginalValueStore.Default);
-        // Asking Windows for the networks can take a moment.
-        var chosen = await UndoAllDialog.ShowAsync(XamlRoot, found, await Task.Run(ToolChanges.Find));
+        // Asking Windows for its features takes several seconds.
+        var statusBefore = StatusMessageText.Text;
+        StatusMessageText.Text = "Looking for what KASPAR changed...";
+        IReadOnlyList<ScriptDefinition> toolChanges;
+        try
+        {
+            toolChanges = await Task.Run(ToolChanges.Find);
+        }
+        finally
+        {
+            StatusMessageText.Text = statusBefore;
+        }
+        var chosen = await UndoAllDialog.ShowAsync(XamlRoot, found, toolChanges);
         if (chosen.Count == 0)
         {
             return;
