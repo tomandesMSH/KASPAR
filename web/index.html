@@ -601,7 +601,7 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>68 tweaks, nothing hidden</h2>
+        <h2>69 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
@@ -906,6 +906,8 @@ const CATALOG = [
       name: "Fix problems", desc: "Repairs what you tick: a stuck print queue, failing updates, a frozen taskbar, network trouble, a wrong clock or damaged Windows files.", tag: "Moderate", docs: null, note: "Uses only tools that come with Windows, such as DISM, SFC and netsh. There is no Revert. Deletes waiting print jobs or the list of past updates, but only for the problem you tick." },
     { id: "pcbackup", app: "Back Up for Reinstall", appDesc: "Saves drivers, Wi-Fi networks and which programs you have", interactive: true,
       name: "Back up for reinstall", desc: "Before you install Windows again: saves your drivers, a list of your programs, your KASPAR tweaks and, if you want, your Wi-Fi networks and BitLocker recovery keys. Puts drivers and Wi-Fi back afterwards and can install your programs again.", tag: "Safe", docs: null, note: "Uses pnputil, netsh and winget, which come with Windows. Only programs that winget knows can be installed again, in their newest version. Your own files are not part of the backup. Wi-Fi passwords and recovery keys are saved as readable text, so they are not ticked from the start." },
+    { id: "securitycheck", app: "Security Check", appDesc: "Finds protection that is off and traces of viruses", interactive: true,
+      name: "Security check", desc: "Shows whether the virus protection, firewall, administrator prompt and Secure Boot are on, and finds what viruses leave behind: files that are not checked, a proxy and redirected websites. Also warns about Remote Desktop and a sign-in password saved as readable text.", tag: "Moderate", docs: null, note: "Nothing changes until you save. Switches only make the PC safer and have no Revert: an exclusion or a proxy script you still need has to be added again by hand, and lines of the hosts file are kept as comments. It does not replace a virus scan." },
   ]},
 ];
 
