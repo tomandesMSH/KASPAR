@@ -786,8 +786,9 @@ Wait-For 'the feature in the status line' { Find-Named "Windows Features: turned
 if ((Test-Telnet) -eq $telnetBefore) { throw 'The Telnet client did not change.' }
 
 # Off and on again. The print service was started above, and turning it on has to bring back how it started.
+# It is off at the end, for the command that undoes everything.
 $startBefore = (Get-Service Spooler).StartType
-foreach ($expected in 'off', 'on') {
+foreach ($expected in 'off', 'on', 'off') {
     $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('background services')
     Click-Button 'Open Background Services'
     $switch = Wait-For 'the switch of the print service' {
@@ -802,8 +803,8 @@ foreach ($expected in 'off', 'on') {
     Wait-For 'the service in the status line' { Find-Named "Background Services: turned $expected Printing*" } | Out-Null
     $service = Get-Service Spooler
     if ($expected -eq 'off' -and ($service.StartType -ne 'Disabled' -or $service.Status -ne 'Stopped')) { throw 'The print service is not off.' }
+    if ($expected -eq 'on' -and $service.StartType -ne $startBefore) { throw 'The print service does not start as before.' }
 }
-if ((Get-Service Spooler).StartType -ne $startBefore) { throw 'The print service does not start as before.' }
 
 # A backup without the drivers, because SystemTests.cs already saves those. Nothing in it can be put back.
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('reinstall')
@@ -918,13 +919,14 @@ Start-Sleep -Seconds 1 # the menu closes with an animation
 
 # Only looked at here. The command line further down turns everything off.
 Click-Button 'Profile'
-Click-Button 'Turn off what KASPAR turned on...' 'MenuItem'
+Click-Button 'Undo what KASPAR changed...' 'MenuItem'
 Wait-For 'the tweak from before in the list' {
     Find-Named 'Disable Recall Snapshots' |
         Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } |
         Select-Object -First 1
 } | Out-Null
-Wait-For 'the button that turns everything off' { Find-Named 'Turn off (*)' } | Out-Null
+Wait-For 'the service that was turned off in the list' { Find-Named 'Background Services: Printing *On' -AlsoOffscreen } | Out-Null
+Wait-For 'the button that undoes everything' { Find-Named 'Undo (*)' } | Out-Null
 Save-Screenshot '29-turn-off-all'
 (Wait-For 'cancel button of the list' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
@@ -988,9 +990,12 @@ if ((Run-Command '--list' 0) -notmatch '(?m)^Off +detailedsd ') { throw 'The com
 $themes = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 foreach ($name in 'AppsUseLightTheme', 'SystemUsesLightTheme') { Set-ItemProperty $themes $name 0 -Type DWord }
 Run-Command "--apply `"$commandProfile`"" 0 | Out-Null
-if ((Run-Command '--revert-all' 0) -notlike '*Detailed Shutdown: turned off*') { throw 'The command line did not turn everything off.' }
+$undone = Run-Command '--revert-all' 0
+if ($undone -notlike '*Detailed Shutdown: turned off*') { throw 'The command line did not turn everything off.' }
+if ($undone -notlike '*Background Services: Printing: put back*') { throw 'The command line did not put the print service back.' }
+if ((Get-Service Spooler).StartType -ne $startBefore) { throw 'The print service does not start as before KASPAR.' }
 $list = Run-Command '--list' 0
 if ($list -notmatch '(?m)^Off +detailedsd ') { throw 'The tweak is still on.' }
 if ($list -notmatch '(?m)^On +darkmode ') { throw 'A setting that KASPAR did not change was turned off.' }
-if ((Run-Command '--revert-all' 0) -notlike '*Nothing that was turned on*') { throw 'There is still something to turn off.' }
+if ((Run-Command '--revert-all' 0) -notlike '*Nothing that was changed*') { throw 'There is still something to turn off.' }
 Run-Command '--apply no-such-file.json' 2 | Out-Null

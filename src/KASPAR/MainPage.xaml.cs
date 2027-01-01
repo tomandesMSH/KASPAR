@@ -487,14 +487,15 @@ public sealed partial class MainPage : Page
     {
         RefreshStates();
         var found = _applied.FindToUndo(_allCards.Select(c => c.Definition), _registry, OriginalValueStore.Default);
-        var chosen = await UndoAllDialog.ShowAsync(XamlRoot, found);
+        // Asking Windows for the networks can take a moment.
+        var chosen = await UndoAllDialog.ShowAsync(XamlRoot, found, await Task.Run(ToolChanges.Find));
         if (chosen.Count == 0)
         {
             return;
         }
 
         await RevertAsync(chosen);
-        if (chosen.Count == found.Count)
+        if (!found.Except(chosen).Any())
         {
             // Windows turned these off already, so there is nothing left to remind the user of.
             StatusMessageText.Text += UpdateApplied(() => _applied.Remove(_reverted.Select(r => r.Script.Id)));

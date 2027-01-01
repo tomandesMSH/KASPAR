@@ -66,6 +66,27 @@ internal static class WindowsServices
         return needsRestart;
     }
 
+    /// <summary>The services that KASPAR turned off and that still are.</summary>
+    public static IReadOnlyList<WindowsService> TurnedOff(IRegistryReader registry, OriginalValueStore originals) =>
+        Known.Where(s => s.Ids.Any(i => IsTurnedOff(i.Id, registry, originals))).ToList();
+
+    private static bool IsTurnedOff(string id, IRegistryReader registry, OriginalValueStore originals) =>
+        originals.Find(SavedId(id)) is not null && CurrentStart(registry, id) == Disabled;
+
+    /// <summary>
+    /// Unlike <see cref="Set(WindowsService, bool)"/> this leaves alone what was off before KASPAR. Returns true if the change
+    /// is finished only after a restart.
+    /// </summary>
+    internal static bool PutBack(WindowsService service, IRegistryReader registry, OriginalValueStore originals, PcBackup.Runner run)
+    {
+        var needsRestart = false;
+        foreach (var (id, windowsDefault) in service.Ids.Where(i => IsTurnedOff(i.Id, registry, originals)))
+        {
+            needsRestart |= TurnOn(id, windowsDefault, originals, run);
+        }
+        return needsRestart;
+    }
+
     private static bool TurnOff(string id, string current, OriginalValueStore originals, PcBackup.Runner run)
     {
         originals.Save(new Dictionary<string, SavedValue?> { [SavedId(id)] = new(null, current) });

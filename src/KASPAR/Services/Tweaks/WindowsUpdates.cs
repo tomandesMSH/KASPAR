@@ -112,12 +112,19 @@ internal static class WindowsUpdates
     public static void Lock(WindowsVersion version, IRegistry registry, OriginalValueStore originals)
     {
         // An earlier lock of KASPAR on another version is not the user's own setting, so it must not be saved as that.
-        if (originals.Find($@"{RegistryHive.LocalMachine}\{PolicyPath}\TargetReleaseVersion") is not null)
+        if (HasLocked(originals))
         {
             VersionLock(version).Revert(registry, originals);
         }
         VersionLock(version).Apply(registry, originals);
     }
+
+    private static bool HasLocked(OriginalValueStore originals) =>
+        originals.Find($@"{RegistryHive.LocalMachine}\{PolicyPath}\TargetReleaseVersion") is not null;
+
+    /// <summary>The same as <see cref="Locked"/>, but null for a policy that KASPAR did not set.</summary>
+    public static WindowsVersion? LockedByKaspar(IRegistryReader registry, OriginalValueStore originals) =>
+        HasLocked(originals) ? Locked(registry) : null;
 
     /// <param name="version">From <see cref="Locked"/>, so that a policy KASPAR did not set is removed too.</param>
     public static void Unlock(WindowsVersion version, IRegistry registry, OriginalValueStore originals) =>

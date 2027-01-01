@@ -11,6 +11,7 @@ public sealed class CommandLineTests : IDisposable
     private readonly StringWriter _output = new();
     private readonly Dictionary<string, TweakState> _states = [];
     private readonly List<ScriptDefinition> _scripts = [];
+    private readonly List<ScriptDefinition> _toolChanges = [];
     private string? _obstacle;
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
@@ -35,7 +36,8 @@ public sealed class CommandLineTests : IDisposable
     }
 
     private int Run(params string[] args) => new CommandLine(
-        _scripts, new FakeRegistry(), 19045, _output, () => Applied, () => History, () => Originals, () => _obstacle).Execute(args);
+        _scripts, new FakeRegistry(), 19045, _output, () => Applied, () => History, () => Originals, () => _obstacle,
+        () => _toolChanges).Execute(args);
 
     private string Profile(params string[] ids)
     {
@@ -164,7 +166,24 @@ public sealed class CommandLineTests : IDisposable
         Assert.Empty(Applied.FindReverted(_scripts, new FakeRegistry()));
 
         Assert.Equal(CommandLine.Done, Run("--revert-all"));
-        Assert.Contains("Nothing that was turned on with KASPAR is on.", _output.ToString());
+        Assert.Contains("Nothing that was changed with KASPAR is left to undo.", _output.ToString());
+    }
+
+    [Fact]
+    public void Revert_all_also_takes_back_what_the_tools_changed()
+    {
+        var undone = new List<string>();
+        ScriptDefinition Change(string name, Action undo) =>
+            new() { Id = name, Name = name, Description = "", Tag = ScriptTag.Safe, Revert = undo };
+        _toolChanges.Add(Change("DNS", () => throw new InvalidOperationException("no luck")));
+        _toolChanges.Add(Change("Service", () => undone.Add("Service")));
+
+        Assert.Equal(CommandLine.SomeFailed, Run("--revert-all"));
+
+        Assert.Equal(["Service"], undone);
+        Assert.Contains("DNS: failed: no luck", _output.ToString());
+        Assert.Contains("Service: put back", _output.ToString());
+        Assert.Contains("1 changed, 1 failed", _output.ToString());
     }
 
     [Fact]

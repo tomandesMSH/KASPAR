@@ -1,48 +1,68 @@
 using KASPAR.Models;
+using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace KASPAR.Dialogs;
 
-/// <summary>Lists what KASPAR turned on. Returns the tweaks to revert; none if the user cancelled.</summary>
+/// <summary>Lists what KASPAR changed. Returns what to revert; nothing if the user cancelled.</summary>
 internal static class UndoAllDialog
 {
-    public static async Task<List<ScriptDefinition>> ShowAsync(XamlRoot xamlRoot, IReadOnlyList<ScriptDefinition> tweaks)
+    /// <param name="toolChanges">From <see cref="ToolChanges.Find()"/>.</param>
+    public static async Task<List<ScriptDefinition>> ShowAsync(
+        XamlRoot xamlRoot, IReadOnlyList<ScriptDefinition> tweaks, IReadOnlyList<ScriptDefinition> toolChanges)
     {
         TextBlock Text(string text, double opacity = 1) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = opacity };
 
-        var any = tweaks.Count > 0;
-        var choices = tweaks.Select(s => (Script: s, Box: new CheckBox { Content = s.Name, IsChecked = true })).ToList();
+        var any = tweaks.Count + toolChanges.Count > 0;
+        var choices = new List<(ScriptDefinition Script, CheckBox Box)>();
         var content = new StackPanel { Width = 400, Spacing = 14 };
         content.Children.Add(Text(any
-            ? "These tweaks were turned on with KASPAR. Your earlier settings come back; where none are known, the Windows default does."
-            : "No tweak that was turned on with KASPAR is on."));
-        if (any)
+            ? "These changes were made with KASPAR. Your earlier settings come back; where none are known, the Windows default does."
+            : "No change that was made with KASPAR and can be undone here is left."));
+        void AddSection(string heading, IReadOnlyList<ScriptDefinition> scripts, Func<ScriptDefinition, string> label)
         {
-            var section = new StackPanel();
-            foreach (var (_, box) in choices)
+            if (scripts.Count == 0)
             {
+                return;
+            }
+            var section = new StackPanel
+            {
+                Children = { new TextBlock { Text = heading, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold } },
+            };
+            foreach (var script in scripts)
+            {
+                var box = new CheckBox
+                {
+                    Content = new TextBlock { Text = label(script), TextWrapping = TextWrapping.Wrap },
+                    IsChecked = true,
+                };
+                AutomationProperties.SetName(box, label(script));
+                choices.Add((script, box));
                 section.Children.Add(box);
             }
             content.Children.Add(section);
         }
+        AddSection("Tweaks to turn off", tweaks, s => s.Name);
+        AddSection("Changes made with the tools", toolChanges, s => $"{s.Name} \u2192 {s.Description}");
         content.Children.Add(Text(
-            "What was on before KASPAR stays on. Changes made with the tools, such as DNS servers or startup apps, "
+            "What was on before KASPAR stays on. Other changes made with the tools, such as startup apps or Windows features, "
             + "stay too. Open the tool to change them back.", 0.7));
 
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
-            Title = any ? "Turn off what KASPAR turned on" : "Nothing to turn off",
+            Title = any ? "Undo what KASPAR changed" : "Nothing to undo",
             Content = new ScrollViewer { Content = content, MaxHeight = 360, Padding = new Thickness(0, 0, 14, 0) },
-            PrimaryButtonText = any ? $"Turn off ({choices.Count})" : "",
+            PrimaryButtonText = any ? $"Undo ({choices.Count})" : "",
             CloseButtonText = any ? "Cancel" : "Close",
             DefaultButton = ContentDialogButton.Close,
         };
         void UpdateCount(object sender, RoutedEventArgs e)
         {
             var count = choices.Count(c => c.Box.IsChecked == true);
-            dialog.PrimaryButtonText = $"Turn off ({count})";
+            dialog.PrimaryButtonText = $"Undo ({count})";
             dialog.IsPrimaryButtonEnabled = count > 0;
         }
         foreach (var (_, box) in choices)
