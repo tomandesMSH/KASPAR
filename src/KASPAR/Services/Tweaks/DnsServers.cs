@@ -12,6 +12,10 @@ internal sealed record DnsSetting(string Ipv4, string Ipv6)
     public static DnsSetting Automatic { get; } = new("", "");
     public bool IsAutomatic => this == Automatic;
     public override string ToString() => string.Join(",", new[] { Ipv4, Ipv6 }.Where(s => s.Length > 0)).Replace(",", ", ");
+
+    /// <summary>For <see cref="OriginalValueStore"/>; keeps the two kinds apart.</summary>
+    internal string ToSaved() => $"{Ipv4}|{Ipv6}";
+    internal static DnsSetting? FromSaved(string? text) => text?.Split('|') is [var ipv4, var ipv6] ? new(ipv4, ipv6) : null;
 }
 
 /// <param name="EncryptedUrl">Where the same servers answer over HTTPS.</param>
@@ -22,7 +26,11 @@ internal sealed record DnsProvider(
 }
 
 /// <param name="Name">As in Windows, for example "Wi-Fi".</param>
-internal sealed record DnsAdapter(Guid Id, string Name, bool HasIpv6, DnsSetting Setting);
+internal sealed record DnsAdapter(Guid Id, string Name, bool HasIpv6, DnsSetting Setting)
+{
+    /// <summary>The part of a setting that this adapter uses.</summary>
+    public DnsSetting Used(DnsSetting setting) => HasIpv6 ? setting : setting with { Ipv6 = "" };
+}
 
 /// <summary>Reads and changes the DNS servers of the network adapters that are connected right now.</summary>
 internal static class DnsServers
@@ -127,6 +135,18 @@ internal static class DnsServers
         return ipv4 is null && ipv6 is null ? null : new DnsSetting(ipv4 ?? "", ipv6 ?? "");
     }
 
+    /// <summary>
+    /// What the adapter used before KASPAR changed it, which can also be automatic. Null if KASPAR did not change it, or if
+    /// the servers were changed elsewhere since.
+    /// </summary>
+    public static DnsSetting? Before(DnsAdapter adapter, OriginalValueStore originals) =>
+        DnsSetting.FromSaved(originals.Find(ChosenId(adapter))?.Text) == adapter.Used(adapter.Setting)
+            ? DnsSetting.FromSaved(originals.Find(BeforeId(adapter))?.Text)
+            : null;
+
+    /// <summary>Whether <see cref="Before"/> may know something, without asking Windows for the adapters.</summary>
+    public static bool HasBefore(OriginalValueStore originals) => originals.Ids(BeforePrefix).Count > 0;
+
     public static void Set(DnsAdapter adapter, DnsSetting setting)
     {
         Set(adapter, setting, Write, OriginalValueStore.Default);
@@ -140,21 +160,65 @@ internal static class DnsServers
 
     internal static void Set(DnsAdapter adapter, DnsSetting setting, Writer write, OriginalValueStore originals)
     {
+        // A second change must not replace what was there before the first one.
+        var before = Before(adapter, originals) ?? adapter.Used(adapter.Setting);
+        var chosen = adapter.Used(setting);
+        var toSave = new Dictionary<string, SavedValue?>
+        {
+            [BeforeId(adapter)] = chosen == before ? null : new(null, before.ToSaved()),
+            [ChosenId(adapter)] = chosen == before ? null : new(null, chosen.ToSaved()),
+        };
         // Servers of the user's own, such as a Pi-hole or those of a company, are hard to find out again.
         if (!adapter.Setting.IsAutomatic && ProviderOf(adapter) is null)
         {
-            originals.Save(new Dictionary<string, SavedValue?>
-            {
-                [Id(adapter, ipv6: false)] = new(null, adapter.Setting.Ipv4),
-                [Id(adapter, ipv6: true)] = new(null, adapter.Setting.Ipv6),
-            });
+            toSave[Id(adapter, ipv6: false)] = new(null, adapter.Setting.Ipv4);
+            toSave[Id(adapter, ipv6: true)] = new(null, adapter.Setting.Ipv6);
         }
+        var savedBefore = toSave.Keys.ToDictionary(id => id, originals.Find);
+        originals.Save(toSave);
 
-        write(adapter.Id, false, setting.Ipv4);
-        // Without this, Windows would go on asking the IPv6 servers of the network.
-        if (adapter.HasIpv6)
+        try
         {
-            write(adapter.Id, true, setting.Ipv6);
+            write(adapter.Id, false, setting.Ipv4);
+            // Without this, Windows would go on asking the IPv6 servers of the network.
+            if (adapter.HasIpv6)
+            {
+                write(adapter.Id, true, setting.Ipv6);
+            }
+        }
+        catch (Exception)
+        {
+            // The user is told that it failed, so the adapter must not be left with new IPv4 and old IPv6 servers.
+            PutBack(adapter, write);
+            TryForget(originals, savedBefore);
+            throw;
+        }
+    }
+
+    private static void PutBack(DnsAdapter adapter, Writer write)
+    {
+        foreach (var ipv6 in adapter.HasIpv6 ? new[] { false, true } : [false])
+        {
+            try
+            {
+                write(adapter.Id, ipv6, ipv6 ? adapter.Setting.Ipv6 : adapter.Setting.Ipv4);
+            }
+            catch (Exception)
+            {
+                // The reason the change failed matters more.
+            }
+        }
+    }
+
+    private static void TryForget(OriginalValueStore originals, Dictionary<string, SavedValue?> savedBefore)
+    {
+        try
+        {
+            originals.Save(savedBefore);
+        }
+        catch (IOException)
+        {
+            // Harmless: what was saved only counts while the adapter uses the servers that were chosen.
         }
     }
 
@@ -171,6 +235,12 @@ internal static class DnsServers
     }
 
     private static string Id(DnsAdapter adapter, bool ipv6) => $@"DNS\{adapter.Id:B}\{(ipv6 ? "IPv6" : "IPv4")}";
+
+    private const string BeforePrefix = @"DNS before\";
+
+    private static string BeforeId(DnsAdapter adapter) => $"{BeforePrefix}{adapter.Id:B}";
+
+    private static string ChosenId(DnsAdapter adapter) => $@"DNS chosen\{adapter.Id:B}";
 
     // ─── Windows ────────────────────────────────────────────────────────────
 

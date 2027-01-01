@@ -114,6 +114,50 @@ public sealed class DnsServersTests : IDisposable
         Assert.Empty(_written);
     }
 
+    [Fact]
+    public void What_was_there_before_the_first_change_can_be_brought_back()
+    {
+        Assert.Null(DnsServers.Before(Adapter(DnsSetting.Automatic), Store()));
+        Assert.False(DnsServers.HasBefore(Store()));
+
+        Set(Adapter(DnsSetting.Automatic), Quad9.Setting);
+        Set(Adapter(Quad9.Setting), DnsServers.Providers[0].Setting);
+        Assert.True(DnsServers.HasBefore(Store()));
+        Assert.Equal(DnsSetting.Automatic, DnsServers.Before(Adapter(DnsServers.Providers[0].Setting), Store()));
+        // Changed in Windows since, so it is the user's own choice.
+        Assert.Null(DnsServers.Before(Adapter(new DnsSetting("192.168.1.5", "")), Store()));
+
+        Set(Adapter(DnsServers.Providers[0].Setting), DnsSetting.Automatic);
+        Assert.False(DnsServers.HasBefore(Store()));
+    }
+
+    [Fact]
+    public void IPv6_servers_of_an_adapter_without_IPv6_do_not_matter()
+    {
+        var own = new DnsSetting("192.168.1.5", "");
+        Set(Adapter(own, hasIpv6: false), Quad9.Setting);
+        Assert.Equal(own, DnsServers.Before(Adapter(Quad9.Setting with { Ipv6 = "" }, hasIpv6: false), Store()));
+    }
+
+    [Fact]
+    public void A_change_that_fails_halfway_is_taken_back()
+    {
+        var own = new DnsSetting("192.168.1.5", "");
+        Set(Adapter(own), Quad9.Setting);
+        _written.Clear();
+
+        Assert.Throws<InvalidOperationException>(() => DnsServers.Set(Adapter(Quad9.Setting), DnsServers.Providers[0].Setting,
+            (_, ipv6, servers) =>
+            {
+                if (servers == DnsServers.Providers[0].Setting.Ipv6) throw new InvalidOperationException("refused");
+                _written.Add((ipv6, servers));
+            }, Store()));
+
+        Assert.Equal([(false, "1.1.1.1,1.0.0.1"), (false, Quad9.Setting.Ipv4), (true, Quad9.Setting.Ipv6)], _written);
+        // Still known, because the adapter uses the servers of the first change again.
+        Assert.Equal(own, DnsServers.Before(Adapter(Quad9.Setting), Store()));
+    }
+
     [Theory]
     [InlineData("192.168.1.5", "192.168.1.5", "")]
     [InlineData(" 192.168.1.5;10.0.0.1\r\nFD00::5, 192.168.1.5 ", "192.168.1.5,10.0.0.1", "fd00::5")]
