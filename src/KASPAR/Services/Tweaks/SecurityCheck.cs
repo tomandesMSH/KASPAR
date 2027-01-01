@@ -256,22 +256,48 @@ internal static class SecurityCheck
             : [new("Exclusions", SecurityLevel.Good, "None. Microsoft Defender checks everything")];
     }
 
+    private static readonly string[] CodeEndings = ["exe", "dll", "com", "scr", "msi", "bat", "cmd", "ps1", "vbs", "js", "lnk", "sys"];
+    private static readonly string[] CommonTools =
+        ["powershell.exe", "pwsh.exe", "cmd.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "explorer.exe", "svchost.exe"];
+
+    /// <summary>Defender keeps variables as they were typed. Which drive or user they mean does not matter here.</summary>
+    private static readonly (string Variable, string Folder)[] KnownFolders =
+    [
+        ("%systemdrive%", "c:"), ("%systemroot%", @"c:\windows"), ("%windir%", @"c:\windows"),
+        ("%programdata%", @"c:\programdata"), ("%allusersprofile%", @"c:\programdata"), ("%public%", @"c:\users\public"),
+        ("%userprofile%", @"c:\users\me"), ("%appdata%", @"c:\users\me\appdata\roaming"), ("%localappdata%", @"c:\users\me\appdata\local"),
+        ("%temp%", @"c:\users\me\appdata\local\temp"), ("%tmp%", @"c:\users\me\appdata\local\temp"),
+    ];
+
     /// <summary>A whole drive, a folder every program can write to, or the kinds of files viruses are made of.</summary>
     internal static bool IsRisky(string key, string value)
     {
-        var text = value.Trim().TrimEnd('*', '\\', '/').ToLowerInvariant();
-        string[] code = ["exe", "dll", "com", "scr", "msi", "bat", "cmd", "ps1", "vbs", "js", "lnk", "sys"];
-        string[] tools = ["powershell.exe", "pwsh.exe", "cmd.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "explorer.exe", "svchost.exe"];
+        var text = KnownFolders.Aggregate(value.Trim().ToLowerInvariant().Replace('/', '\\'), (t, f) => t.Replace(f.Variable, f.Folder))
+            .TrimEnd('*', '.', '\\');
+        var name = text[(text.LastIndexOf('\\') + 1)..];
+        // All programs of a folder are as good as the folder itself.
+        var folder = name.StartsWith("*.") && CodeEndings.Contains(name[2..]) ? text[..^name.Length].TrimEnd('\\') : text;
         return key switch
         {
-            "Extensions" => text.Length == 0 || code.Contains(text.TrimStart('.')),
-            "Processes" => text.Length == 0 || tools.Contains(text[(text.LastIndexOf('\\') + 1)..]),
-            _ => text.Length <= 2
-                || text is [_, ':', ..] && text[2..] is @"\windows" or @"\windows\system32" or @"\users" or @"\programdata"
-                || $@"{text}\" is var folder && (folder.EndsWith(@"\appdata\") || folder.EndsWith(@"\appdata\local\")
-                    || folder.EndsWith(@"\appdata\roaming\") || folder.Contains(@"\temp\") || folder.Contains(@"\users\public\")
-                    || folder.Contains("%temp%") || folder.EndsWith(@"\downloads\")),
+            "Extensions" => text.Length == 0 || CodeEndings.Contains(text.TrimStart('*', '.')),
+            "Processes" => CommonTools.Contains(name) || (value.Contains('*') && IsRiskyFolder(folder)),
+            _ => IsRiskyFolder(folder),
         };
+    }
+
+    /// <param name="folder">In small letters and without a backslash at the end.</param>
+    private static bool IsRiskyFolder(string folder)
+    {
+        if (folder.Length <= 2)
+        {
+            return true; // a drive, or everything
+        }
+        var parts = folder.Split('\\');
+        return parts is [[_, ':'], "windows" or "users" or "programdata"] or [[_, ':'], "windows", "system32"]
+            // All files of a user, with the downloads and everything programs save.
+            or [[_, ':'], "users", _]
+            or [.., "appdata"] or [.., "appdata", "local" or "roaming" or "locallow"] or [.., "downloads"]
+            || parts[1..].Contains("temp") || $@"{folder}\".Contains(@"\users\public\");
     }
 
     private static void RemoveExclusion(IRegistry registry, string key, string parameter, string value)
