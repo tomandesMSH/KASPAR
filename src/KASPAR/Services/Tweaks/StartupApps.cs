@@ -56,16 +56,36 @@ internal static class StartupApps
     internal static StartupApp? FindInUserRun(IRegistry registry, string name) =>
         FromKey(registry, RegistryHive.CurrentUser, RunKey, "Run").FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    public static void SetEnabled(StartupApp app, bool enabled)
+    public static void SetEnabled(StartupApp app, bool enabled) =>
+        SetEnabled(app, enabled, new SystemRegistry(), OriginalValueStore.Default, StartupTasks.Run);
+
+    /// <summary>Also remembers how it was before.</summary>
+    internal static void SetEnabled(
+        StartupApp app, bool enabled, IRegistry registry, OriginalValueStore originals, PcBackup.Runner run) =>
+        SwitchMemory.Change(originals, SavedId(app), app.Name, app.Enabled ? 1 : 0, enabled ? 1 : 0, () =>
+        {
+            if (app.TaskPath is { } task)
+            {
+                StartupTasks.SetEnabled(task, enabled, run);
+            }
+            else
+            {
+                SetEnabled(registry, app, enabled);
+            }
+        });
+
+    private static string SavedId(StartupApp app) => $@"{app.Hive}\{SavedPrefix}{app.TaskPath ?? $@"{app.ApprovalKey}\{app.ApprovalName}"}";
+
+    private const string SavedPrefix = @"StartupApp\";
+
+    /// <summary>The programs that KASPAR turned on or off, that still are and that still exist.</summary>
+    /// <param name="list">Takes a moment, so it is only asked if there is something to look for.</param>
+    internal static IReadOnlyList<StartupApp> Changed(OriginalValueStore originals, Func<IReadOnlyList<StartupApp>> list)
     {
-        if (app.TaskPath is { } task)
-        {
-            StartupTasks.SetEnabled(task, enabled);
-        }
-        else
-        {
-            SetEnabled(new SystemRegistry(), app, enabled);
-        }
+        RegistryHive[] hives = [RegistryHive.CurrentUser, RegistryHive.LocalMachine];
+        return hives.All(h => originals.Ids($@"{h}\{SavedPrefix}").Count == 0)
+            ? []
+            : list().Where(a => originals.Find(SavedId(a))?.Number is { } before && before != (a.Enabled ? 1 : 0)).ToList();
     }
 
     /// <summary>Writes 12 bytes: the state, and for a program that is off also the time it was turned off.</summary>

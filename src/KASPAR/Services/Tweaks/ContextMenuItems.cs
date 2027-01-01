@@ -43,7 +43,50 @@ internal static class ContextMenuItems
             .Select(i => i.Program.Length == 0 ? i : i with { Detail = Describe(i.Program) })
             .ToList());
 
-    public static void SetShown(ContextMenuItem item, bool shown) => SetShown(new SystemRegistry(), item, shown);
+    public static void SetShown(ContextMenuItem item, bool shown) =>
+        SetShown(new SystemRegistry(), OriginalValueStore.Default, item, shown);
+
+    /// <summary>
+    /// Also remembers how it was before, each class and command by itself: some of them may have been hidden already.
+    /// </summary>
+    internal static void SetShown(IRegistry registry, OriginalValueStore originals, ContextMenuItem item, bool shown)
+    {
+        foreach (var part in Parts(item))
+        {
+            SwitchMemory.Change(originals, SavedId(part), item.Name, IsShown(registry, part) ? 1 : 0, shown ? 1 : 0,
+                () => SetShown(registry, part, shown));
+        }
+    }
+
+    private static IEnumerable<ContextMenuItem> Parts(ContextMenuItem item) =>
+        item.Classes.Select(c => item with { Classes = [c], Verbs = [] })
+            .Concat(item.Verbs.Select(v => item with { Classes = [], Verbs = [v] }));
+
+    private const string SavedClass = @"CurrentUser\ContextMenuClass\", SavedVerb = @"\ContextMenuVerb\";
+
+    private static string SavedId(ContextMenuItem part) =>
+        part.Classes.Count > 0 ? SavedClass + part.Classes[0] : part.Verbs[0].Hive + SavedVerb + part.Verbs[0].Path;
+
+    private static bool IsShown(IRegistry registry, ContextMenuItem part) => part.Classes.Count > 0
+        ? !Hives.Any(h => registry.ValueNames(h, Blocked).Any(n => ToClass(n) == part.Classes[0]))
+        : registry.ReadValue(part.Verbs[0].Hive, part.Verbs[0].Path, Disabled) is null;
+
+    /// <summary>The entries that KASPAR hid or showed and that still are. Shown is how they were before.</summary>
+    internal static IReadOnlyList<ContextMenuItem> Changed(IRegistry registry, OriginalValueStore originals)
+    {
+        var classes = SwitchMemory.Find(originals, SavedClass)
+            .Select(s => new ContextMenuItem(s.Name, "", s.Before == 1, [s.Key], []));
+        var verbs = Hives.SelectMany(hive => SwitchMemory.Find(originals, hive + SavedVerb)
+            .Select(s => new ContextMenuItem(s.Name, "", s.Before == 1, [], [(hive, s.Key)]))
+            // Without a command the program was uninstalled.
+            .Where(i => registry.ReadValue(hive, $@"{i.Verbs[0].Path}\command", "") is not null));
+        return classes.Concat(verbs)
+            .Where(part => IsShown(registry, part) != part.Shown)
+            .GroupBy(part => (part.Name, part.Shown))
+            .Select(g => new ContextMenuItem(g.Key.Name, "", g.Key.Shown,
+                g.SelectMany(p => p.Classes).ToList(), g.SelectMany(p => p.Verbs).ToList()))
+            .ToList();
+    }
 
     internal static void SetShown(IRegistry registry, ContextMenuItem item, bool shown)
     {

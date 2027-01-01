@@ -138,7 +138,7 @@ internal static class AppPermissionsDialog
         {
             try
             {
-                AppPermissions.SetAllowed(item, allow);
+                AppPermissions.SetAllowed(item, label, allow);
                 (allow ? on : off).Add(label);
             }
             catch (Exception ex)

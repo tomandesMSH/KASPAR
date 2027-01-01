@@ -351,9 +351,9 @@ public sealed class SystemTests : IDisposable
         var before = _registry.ReadValue(RegistryHive.CurrentUser, key, "Value");
         try
         {
-            AppPermissions.SetAllowed(Desktop(), allowed: false);
+            AppPermissions.SetAllowed(Desktop(), "Camera for desktop programs", allowed: false);
             Assert.False(Desktop().Allowed);
-            AppPermissions.SetAllowed(Desktop(), allowed: true);
+            AppPermissions.SetAllowed(Desktop(), "Camera for desktop programs", allowed: true);
             Assert.True(Desktop().Allowed);
         }
         finally

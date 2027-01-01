@@ -70,7 +70,39 @@ internal static class AppPermissions
                 Programs(registry, $@"{key}\{NonPackaged}"));
         }).ToList();
 
-    public static void SetAllowed(PermissionSwitch item, bool allowed) => SetAllowed(new SystemRegistry(), item, allowed);
+    /// <param name="label">For the list of what can be undone, for example "Camera for all apps".</param>
+    public static void SetAllowed(PermissionSwitch item, string label, bool allowed) =>
+        SetAllowed(new SystemRegistry(), OriginalValueStore.Default, item, label, allowed);
+
+    /// <summary>Also remembers how it was before.</summary>
+    internal static void SetAllowed(IRegistry registry, OriginalValueStore originals, PermissionSwitch item, string label, bool allowed) =>
+        SwitchMemory.Change(originals, SavedPrefix + item.Key, label,
+            Array.IndexOf(States, State(registry, item.Key) ?? Allow), Array.IndexOf(States, allowed ? Allow : Deny),
+            () => SetAllowed(registry, item, allowed));
+
+    /// <summary>The switches that KASPAR changed and that still are.</summary>
+    /// <returns>The state from before in words, and what brings it back.</returns>
+    internal static IReadOnlyList<(string Key, string Label, string Before, Action PutBack)> Changed(
+        IRegistry registry, OriginalValueStore originals) =>
+        SwitchMemory.Find(originals, SavedPrefix)
+            // Without a value the app is gone or Windows was reset since.
+            .Where(s => s.Before >= 0 && s.Before < States.Length
+                && TryRead(() => State(registry, s.Key)) is { } now && now != States[s.Before])
+            .Select(s => (s.Key, s.Name, s.Before switch { 0 => "Off", 1 => "On", _ => "Ask first" }, (Action)(() =>
+            {
+                registry.WriteValue(RegistryHive.CurrentUser, s.Key, "Value", States[s.Before]);
+                originals.Remove([SavedPrefix + s.Key]);
+            })))
+            .ToList();
+
+    private const string SavedPrefix = @"CurrentUser\AppPermission\";
+
+    /// <summary>The position is what is remembered, so the order has to stay.</summary>
+    private static readonly string[] States = [Deny, Allow, "Prompt"];
+
+    /// <summary>Null if there is none, or one that KASPAR does not know.</summary>
+    private static string? State(IRegistry registry, string key) =>
+        registry.ReadValue(RegistryHive.CurrentUser, key, "Value") is string value && States.Contains(value) ? value : null;
 
     internal static void SetAllowed(IRegistry registry, PermissionSwitch item, bool allowed) =>
         registry.WriteValue(RegistryHive.CurrentUser, item.Key, "Value", allowed ? Allow : Deny);
