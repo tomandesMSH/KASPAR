@@ -255,6 +255,16 @@ Click-Button 'Done - Close'
 Wait-For "summary counts the $chosen tweaks left in the preset" { (Get-OnCount) -eq $onBefore + $chosen } | Out-Null
 Save-Screenshot '8-end'
 
+# "Only enabled" opens every category. Afterwards those that were closed before have to close again.
+$onlyOn = (Wait-For 'the button Only enabled' { Find-Named 'Only enabled' | Select-Object -First 1 }).GetCurrentPattern(
+    [System.Windows.Automation.TogglePattern]::Pattern)
+$onlyOn.Toggle()
+# A tweak of the preset in a category that is closed on a new PC. A closed category has no cards, not even offscreen.
+$closedCard = 'What Disable Game Recording changes'
+Wait-For 'an enabled tweak in a closed category' { Find-Named $closedCard -AlsoOffscreen } | Out-Null
+$onlyOn.Toggle()
+Wait-For 'the category to close again' { -not (Find-Named $closedCard -AlsoOffscreen) } | Out-Null
+
 Click-Button 'Go to System & Performance'
 Wait-For 'the card of a tool after a click in the sidebar' { Find-Named 'Open Startup Apps' } | Out-Null
 Start-Sleep -Seconds 1 # until it has stopped scrolling

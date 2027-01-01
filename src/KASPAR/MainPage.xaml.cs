@@ -23,8 +23,8 @@ public sealed partial class MainPage : Page
     private readonly HistoryStore _history = new(HistoryStore.DefaultPath);
     private readonly UiStateStore _uiState = new(UiStateStore.DefaultPath);
     private IReadOnlyList<RevertedTweak> _reverted = [];
-    /// <summary>The categories that were open before a search opened all of them; null while there is no search.</summary>
-    private List<CategoryViewModel>? _openBeforeSearch;
+    /// <summary>The categories that were open before a search or "Only enabled" opened all of them; null without such a filter.</summary>
+    private List<CategoryViewModel>? _openBeforeFilter;
     /// <summary>Names of the tweaks changed since KASPAR started that Windows picks up only after a restart.</summary>
     private readonly SortedSet<string> _waitingForRestart = [];
     private readonly List<ScriptCardViewModel> _pinned;
@@ -109,7 +109,7 @@ public sealed partial class MainPage : Page
             category.PropertyChanged += (_, e) =>
             {
                 // The search and "Only enabled" open everything by themselves; that is not the user's choice.
-                if (e.PropertyName == nameof(CategoryViewModel.IsExpanded) && _openBeforeSearch is null && OnlyOnToggle.IsChecked != true)
+                if (e.PropertyName == nameof(CategoryViewModel.IsExpanded) && _openBeforeFilter is null)
                 {
                     _uiState.SaveOpenCategories(_categories.Where(c => c.IsExpanded).Select(c => c.Name));
                 }
@@ -178,10 +178,11 @@ public sealed partial class MainPage : Page
         ApplyFilter();
         if (OnlyOnToggle.IsChecked == true)
         {
-            foreach (var category in _categories)
-            {
-                category.IsExpanded = true;
-            }
+            OpenAllCategories();
+        }
+        else
+        {
+            RestoreOpenBeforeFilter();
         }
     }
 
@@ -190,31 +191,37 @@ public sealed partial class MainPage : Page
         ApplyFilter();
         if (!string.IsNullOrWhiteSpace(sender.Text))
         {
-            _openBeforeSearch ??= _categories.Where(c => c.IsExpanded).ToList();
-            foreach (var category in _categories)
-            {
-                category.IsExpanded = true;
-            }
+            OpenAllCategories();
             // Further down the first results would be above the visible part.
             CardsScroller.ChangeView(null, 0, null, disableAnimation: true);
         }
         else
         {
-            RestoreOpenBeforeSearch();
+            RestoreOpenBeforeFilter();
         }
     }
 
-    private void RestoreOpenBeforeSearch()
+    private void OpenAllCategories()
     {
-        if (_openBeforeSearch is null)
+        _openBeforeFilter ??= _categories.Where(c => c.IsExpanded).ToList();
+        foreach (var category in _categories)
+        {
+            category.IsExpanded = true;
+        }
+    }
+
+    /// <summary>Does nothing while there still is a search or "Only enabled".</summary>
+    private void RestoreOpenBeforeFilter()
+    {
+        if (_openBeforeFilter is null || OnlyOnToggle.IsChecked == true || !string.IsNullOrWhiteSpace(SearchBox.Text))
         {
             return;
         }
         foreach (var category in _categories)
         {
-            category.IsExpanded = _openBeforeSearch.Contains(category) || OnlyOnToggle.IsChecked == true;
+            category.IsExpanded = _openBeforeFilter.Contains(category);
         }
-        _openBeforeSearch = null;
+        _openBeforeFilter = null;
     }
 
     /// <summary>Opens a category and scrolls to it. A filter that hides the whole category is turned off.</summary>
@@ -231,7 +238,7 @@ public sealed partial class MainPage : Page
             OnlyOnToggle.IsChecked = false;
             SearchBox.Text = "";
             // Now and not in Search_TextChanged, which comes later and would close the category again.
-            RestoreOpenBeforeSearch();
+            RestoreOpenBeforeFilter();
             ApplyFilter();
         }
         category.IsExpanded = true;
