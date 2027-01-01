@@ -194,6 +194,76 @@ public class SecurityCheckTests
         Assert.Contains("http://example.com/a.pac", found[1].Detail);
     }
 
+    private const string Windows = @"C:\Windows";
+
+    [Theory]
+    [InlineData("explorer.exe", @"C:\Windows\system32\userinit.exe,")]
+    [InlineData(@"%windir%\Explorer.exe", @"%SystemRoot%\System32\userinit.exe")]
+    [InlineData("\"C:\\Windows\\explorer.exe\"", "userinit.exe,")]
+    public void The_desktop_of_Windows_is_fine_however_it_is_written(string shell, string userinit)
+    {
+        Pc(SecurityCheck.SignIn, "Shell", shell);
+        Pc(SecurityCheck.SignIn, "Userinit", userinit);
+        Assert.Equal(SecurityLevel.Good, Assert.Single(SecurityCheck.DesktopStart(_registry, Windows)).Level);
+    }
+
+    [Fact]
+    public void A_replaced_desktop_is_found_and_goes_back_to_the_one_of_Windows()
+    {
+        Assert.Equal(SecurityLevel.Good, Assert.Single(SecurityCheck.DesktopStart(_registry, Windows)).Level);
+
+        Pc(SecurityCheck.SignIn, "Shell", @"explorer.exe, C:\ProgramData\bad.exe");
+        Pc(SecurityCheck.SignIn, "Userinit", @"C:\Windows\system32\userinit.exe,C:\Temp\userinit.exe");
+        _registry.Values[(RegistryHive.CurrentUser, SecurityCheck.SignIn, "Shell")] = "bad.exe";
+        _registry.Values[(RegistryHive.CurrentUser, SecurityCheck.AccountControl, "Shell")] = "bad.exe";
+
+        var found = SecurityCheck.DesktopStart(_registry, Windows);
+        Assert.Equal(4, found.Count);
+        Assert.All(found, f => Assert.Equal(SecurityLevel.Problem, f.Level));
+        Assert.Equal(4, found.Select(f => f.Name).Distinct().Count());
+        Assert.Contains(@"C:\ProgramData\bad.exe", found[0].Detail);
+
+        foreach (var finding in found) finding.Fix!.Run();
+        Assert.Equal("explorer.exe", Pc(SecurityCheck.SignIn, "Shell"));
+        Assert.Equal(@"C:\Windows\system32\userinit.exe,", Pc(SecurityCheck.SignIn, "Userinit"));
+        Assert.DoesNotContain(_registry.Values.Keys, k => k.Item1 == RegistryHive.CurrentUser);
+    }
+
+    [Fact]
+    public void A_replaced_program_of_the_sign_in_screen_is_a_problem_and_others_are_a_note()
+    {
+        Pc($@"{SecurityCheck.ProgramOptions}\notepad.exe", "UseFilter", 1);
+        Assert.Equal(SecurityLevel.Good, Assert.Single(SecurityCheck.ReplacedPrograms(_registry)).Level);
+
+        Pc($@"{SecurityCheck.ProgramOptions}\taskmgr.exe", "Debugger", @"C:\Tools\procexp64.exe");
+        Pc($@"{SecurityCheck.ProgramOptions}\SetHC.exe", "Debugger", "cmd.exe");
+        Pc($@"{SecurityCheck.ProgramOptions}\SetHC.exe", "GlobalFlag", 0);
+
+        var found = SecurityCheck.ReplacedPrograms(_registry);
+        Assert.Equal([("SetHC.exe", SecurityLevel.Problem), ("taskmgr.exe", SecurityLevel.Note)], found.Select(f => (f.Name, f.Level)));
+        Assert.StartsWith(@"Windows starts C:\Tools\procexp64.exe instead.", found[1].Detail);
+
+        found[0].Fix!.Run();
+        Assert.Equal("taskmgr.exe", Assert.Single(SecurityCheck.ReplacedPrograms(_registry)).Name);
+        Assert.Equal(0, Pc($@"{SecurityCheck.ProgramOptions}\SetHC.exe", "GlobalFlag"));
+    }
+
+    [Fact]
+    public void A_blocked_tool_is_unblocked_for_this_user_and_for_all()
+    {
+        Pc(SecurityCheck.AccountControl, "DisableRegistryTools", 0);
+        Assert.Equal(SecurityLevel.Good, Assert.Single(SecurityCheck.BlockedTools(_registry)).Level);
+
+        Pc(SecurityCheck.AccountControl, "DisableTaskMgr", 1);
+        _registry.Values[(RegistryHive.CurrentUser, SecurityCheck.AccountControl, "DisableTaskMgr")] = 1;
+        _registry.Values[(RegistryHive.CurrentUser, SecurityCheck.CommandPromptPolicy, "DisableCMD")] = 2;
+
+        var found = SecurityCheck.BlockedTools(_registry);
+        Assert.Equal(["Task Manager is blocked", "Command Prompt is blocked"], found.Select(f => f.Name));
+        foreach (var finding in found) finding.Fix!.Run();
+        Assert.Equal(SecurityLevel.Good, Assert.Single(SecurityCheck.BlockedTools(_registry)).Level);
+    }
+
     private const string HostsText = "\u00EF\u00BB\u00BF127.0.0.1 localhost\r\n"
         + "# 10.0.0.1 comment.example.com\r\n"
         + "  203.0.113.7\tbank.example.com www.bank.example.com # mine\r\n"

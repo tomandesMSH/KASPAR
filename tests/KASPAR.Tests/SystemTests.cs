@@ -570,6 +570,27 @@ public sealed class SystemTests : IDisposable
     }
 
     [SystemFact]
+    public void A_replaced_program_and_a_blocked_tool_are_found_and_put_back()
+    {
+        const string program = "kaspar-check.exe", blocked = "Registry Editor is blocked";
+        // Nothing may look replaced on a PC where nothing is.
+        Assert.Equal(SecurityLevel.Good, Finding("Start of the desktop").Level);
+        try
+        {
+            _registry.WriteValue(RegistryHive.LocalMachine, $@"{SecurityCheck.ProgramOptions}\{program}", "Debugger", "cmd.exe");
+            _registry.WriteValue(RegistryHive.CurrentUser, SecurityCheck.AccountControl, "DisableRegistryTools", 1);
+            Finding(program).Fix!.Run();
+            Finding(blocked).Fix!.Run();
+            Assert.DoesNotContain(SecurityCheck.Read().SelectMany(p => p.Findings), f => f.Name is program or blocked);
+        }
+        finally
+        {
+            _registry.DeleteValue(RegistryHive.CurrentUser, SecurityCheck.AccountControl, "DisableRegistryTools");
+            _registry.DeleteKey(RegistryHive.LocalMachine, $@"{SecurityCheck.ProgramOptions}\{program}");
+        }
+    }
+
+    [SystemFact]
     public void The_security_of_this_PC_can_be_checked() =>
         Assert.DoesNotContain(SecurityCheck.Read().SelectMany(p => p.Findings), f => f.Detail.StartsWith("Could not be checked"));
 

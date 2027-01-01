@@ -42,6 +42,8 @@ internal static class SecurityCheck
     internal const string SecureBoot = @"SYSTEM\CurrentControlSet\Control\SecureBoot";
     internal const string DefenderExclusions = @"SOFTWARE\Microsoft\Windows Defender\Exclusions";
     internal const string DefenderExclusionsPolicy = @"SOFTWARE\Policies\Microsoft\Windows Defender\Exclusions";
+    internal const string ProgramOptions = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
+    internal const string CommandPromptPolicy = @"Software\Policies\Microsoft\Windows\System";
     internal const string Internet = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
     private const string PowerShell = @"WindowsPowerShell\v1.0\powershell.exe";
@@ -50,6 +52,7 @@ internal static class SecurityCheck
     public static IReadOnlyList<SecurityPart> Read()
     {
         var registry = new SystemRegistry();
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         return
         [
             new("Protection",
@@ -65,6 +68,12 @@ internal static class SecurityCheck
                 .. Try("Automatic sign-in", () => [AutomaticSignIn(registry)]),
             ]),
             new("Not checked for viruses", Try("Exclusions", () => Exclusions(registry))),
+            new("Changed parts of Windows",
+            [
+                .. Try("Start of the desktop", () => DesktopStart(registry, windows)),
+                .. Try("Replaced programs", () => ReplacedPrograms(registry)),
+                .. Try("Tools of Windows", () => BlockedTools(registry)),
+            ]),
             new("Where websites go",
             [
                 .. Try("Proxy", () => Proxies(registry)),
@@ -319,6 +328,108 @@ internal static class SecurityCheck
             "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; "
             + @"Import-Module $PSHOME\Modules\Defender; "
             + $"Remove-MpPreference -{parameter} ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{Encode(value)}')))");
+    }
+
+    // ─── Changed parts of Windows ───────────────────────────────────────────
+
+    /// <summary>What Windows starts at sign-in, before everything that Startup Apps lists.</summary>
+    /// <param name="windows">The folder of Windows.</param>
+    internal static IReadOnlyList<SecurityFinding> DesktopStart(IRegistry registry, string windows)
+    {
+        const string advice = " Viruses do this, and a few programs for companies. Turning it off goes back to the one of Windows.";
+        var findings = new List<SecurityFinding>();
+
+        if (registry.ReadValue(RegistryHive.LocalMachine, SignIn, "Shell") is string { Length: > 0 } shell
+            && !IsOnly(shell, $@"{windows}\explorer.exe", windows))
+        {
+            findings.Add(new("Desktop of all users", SecurityLevel.Problem, $"Windows starts {shell} instead of its own desktop." + advice,
+                new(true, () => registry.WriteValue(RegistryHive.LocalMachine, SignIn, "Shell", "explorer.exe"))));
+        }
+        // Missing on a normal PC; each of them wins over the one of all users.
+        foreach (var (name, path) in new[] { ("Desktop of this user", SignIn), ("Desktop of this user, set like a policy", AccountControl) })
+        {
+            if (registry.ReadValue(RegistryHive.CurrentUser, path, "Shell") is string { Length: > 0 } own
+                && !IsOnly(own, $@"{windows}\explorer.exe", windows))
+            {
+                findings.Add(new(name, SecurityLevel.Problem, $"Windows starts {own} instead of its own desktop." + advice,
+                    new(true, () => registry.DeleteValue(RegistryHive.CurrentUser, path, "Shell"))));
+            }
+        }
+
+        var userinit = $@"{windows}\system32\userinit.exe";
+        if (registry.ReadValue(RegistryHive.LocalMachine, SignIn, "Userinit") is string { Length: > 0 } programs
+            && !IsOnly(programs, userinit, windows))
+        {
+            findings.Add(new("Programs at sign-in", SecurityLevel.Problem,
+                $"Windows starts {programs} at every sign-in, and not just its own userinit.exe." + advice,
+                // With the comma at the end, as Windows itself writes it.
+                new(true, () => registry.WriteValue(RegistryHive.LocalMachine, SignIn, "Userinit", userinit + ","))));
+        }
+        return findings.Count > 0 ? findings : [new("Start of the desktop", SecurityLevel.Good, "Nothing else starts in its place")];
+    }
+
+    /// <summary>Whether a list with commas has this program of Windows and nothing else, however its path is written.</summary>
+    private static bool IsOnly(string list, string program, string windows)
+    {
+        var all = list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Trim('"')
+                .Replace("%SystemRoot%", windows, StringComparison.OrdinalIgnoreCase)
+                .Replace("%windir%", windows, StringComparison.OrdinalIgnoreCase));
+        // Without a folder Windows looks in its own ones first.
+        return all.All(p => p.Equals(program, StringComparison.OrdinalIgnoreCase)
+            || p.Equals(program[(program.LastIndexOf('\\') + 1)..], StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>They can be opened before anybody signs in, so whatever replaces them gets in without a password.</summary>
+    private static readonly string[] SignInScreenPrograms =
+        ["sethc.exe", "utilman.exe", "osk.exe", "magnify.exe", "narrator.exe", "displayswitch.exe", "atbroker.exe"];
+
+    /// <summary>A setting for developers: Windows starts the "debugger" and hands it the program that was meant.</summary>
+    internal static IReadOnlyList<SecurityFinding> ReplacedPrograms(IRegistry registry)
+    {
+        var findings = new List<SecurityFinding>();
+        foreach (var program in registry.SubKeyNames(RegistryHive.LocalMachine, ProgramOptions))
+        {
+            var path = $@"{ProgramOptions}\{program}";
+            if (registry.ReadValue(RegistryHive.LocalMachine, path, "Debugger") is not string debugger || string.IsNullOrWhiteSpace(debugger))
+            {
+                continue;
+            }
+            var isAtSignIn = SignInScreenPrograms.Contains(program, StringComparer.OrdinalIgnoreCase);
+            findings.Add(new(program, isAtSignIn ? SecurityLevel.Problem : SecurityLevel.Note,
+                $"Windows starts {debugger} instead. " + (isAtSignIn
+                    ? "This one can be opened without signing in, so somebody may use it to get into this PC."
+                    : "Some tools do this to replace or block a program, and so do viruses. Turn it off if you do not know it."),
+                new(true, () => registry.DeleteValue(RegistryHive.LocalMachine, path, "Debugger"))));
+        }
+        return findings.Count > 0
+            ? findings.OrderByDescending(f => f.Level).ToList()
+            : [new("Replaced programs", SecurityLevel.Good, "None. Every program starts itself")];
+    }
+
+    /// <summary>Viruses block these so that nobody can stop them.</summary>
+    internal static IReadOnlyList<SecurityFinding> BlockedTools(IRegistry registry)
+    {
+        (string Tool, string Path, string Name)[] all =
+        [
+            ("Task Manager", AccountControl, "DisableTaskMgr"),
+            ("Registry Editor", AccountControl, "DisableRegistryTools"),
+            ("Command Prompt", CommandPromptPolicy, "DisableCMD"),
+        ];
+        var findings = new List<SecurityFinding>();
+        foreach (var (tool, path, name) in all)
+        {
+            var hives = new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine }
+                .Where(h => registry.ReadValue(h, path, name) is int and not 0).ToList();
+            if (hives.Count > 0)
+            {
+                findings.Add(new($"{tool} is blocked", SecurityLevel.Note,
+                    "Viruses do this so that nobody can stop them. An organization can do it too, and then the block comes back.",
+                    new(true, () => hives.ForEach(h => registry.DeleteValue(h, path, name)))));
+            }
+        }
+        return findings.Count > 0
+            ? findings : [new("Tools of Windows", SecurityLevel.Good, "Task Manager, Registry Editor and Command Prompt are not blocked")];
     }
 
     // ─── Where websites go ──────────────────────────────────────────────────
