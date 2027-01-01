@@ -1,4 +1,5 @@
 using KASPAR.Models;
+using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -57,7 +58,8 @@ internal static class WindowsFeaturesDialog
         _ = LoadAsync();
         return await dialog.ShowAsync() == ContentDialogResult.Primary
             ? await SaveAsync(xamlRoot, "Changing Windows Features...", rows.Where(r => r.IsChanged)
-                .Select(r => new Change(r.State.Feature.Name, r.Switch.IsOn, (on, percent) => OptionalFeatures.Set(r.State.Feature, on, percent)))
+                .Select(r => new Change(r.State.Feature.Name, r.Switch.IsOn, (on, percent) =>
+                    OptionalFeatures.Set(r.State, on, OriginalValueStore.Default, (feature, turnOn) => OptionalFeatures.Set(feature, turnOn, percent))))
                 .ToList())
             : null;
     }

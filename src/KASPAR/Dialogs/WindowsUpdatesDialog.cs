@@ -129,10 +129,10 @@ internal static class WindowsUpdatesDialog
         List<Choice> choices = pausedUntil is { } until
             ?
             [
-                new($"Paused until {Format(until)}", "Leave it as it is", null),
+                new($"Paused until {WindowsUpdates.DayOf(until)}", "Leave it as it is", null),
                 new("Resume updates", "Windows looks for updates again", () =>
                 {
-                    WindowsUpdates.Resume(registry);
+                    WindowsUpdates.Resume(registry, OriginalValueStore.Default);
                     return "updates are no longer paused";
                 }),
             ]
@@ -142,8 +142,8 @@ internal static class WindowsUpdatesDialog
             new($"Pause for {length}", description, () =>
             {
                 var now = DateTimeOffset.Now;
-                WindowsUpdates.Pause(registry, now, end(now));
-                return $"updates are paused until {Format(end(now))}";
+                WindowsUpdates.Pause(registry, OriginalValueStore.Default, now, end(now));
+                return $"updates are paused until {WindowsUpdates.DayOf(end(now))}";
             });
         choices.Add(PauseFor("1 week", now => now.AddDays(7)));
         choices.Add(PauseFor("2 weeks", now => now.AddDays(14)));
@@ -151,8 +151,6 @@ internal static class WindowsUpdatesDialog
         choices.Add(PauseFor("3 months", now => now.AddMonths(3), "Longer than Windows offers, so it may shorten or end it"));
         return choices;
     }
-
-    private static string Format(DateTimeOffset time) => time.ToLocalTime().ToString("d MMMM yyyy");
 
     private static RadioButton CreateButton(Choice choice)
     {

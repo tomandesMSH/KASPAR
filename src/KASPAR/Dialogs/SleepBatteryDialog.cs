@@ -1,4 +1,5 @@
 using KASPAR.Models;
+using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -107,7 +108,8 @@ internal static class SleepBatteryDialog
             {
                 foreach (var device in devices)
                 {
-                    AddSwitch(device.Name, "Device", device.CanWake, on => SleepWake.SetDevice(device.Name, on));
+                    AddSwitch(device.Name, "Device", device.CanWake, on =>
+                        SleepWake.SetDevice(device, on, OriginalValueStore.Default, SleepWake.SetDevice));
                 }
                 if (devices.Count == 0)
                 {

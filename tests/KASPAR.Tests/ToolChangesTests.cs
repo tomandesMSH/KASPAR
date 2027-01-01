@@ -15,6 +15,11 @@ public sealed class ToolChangesTests : IDisposable
     private readonly Dictionary<string, int> _exitCodes = [];
     private DnsAdapter _adapter = new(Guid.NewGuid(), "Wi-Fi", true, DnsSetting.Automatic);
 
+    private readonly FakeSystem _windows = new();
+    private readonly ToolChanges.PowerAndFeatures _system;
+
+    public ToolChangesTests() => _system = _windows.Access;
+
     private OriginalValueStore Originals => new(Path.Combine(_dir, "original.json"));
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
@@ -36,7 +41,7 @@ public sealed class ToolChangesTests : IDisposable
         _adapter = adapter with { Setting = setting };
     }
 
-    private IReadOnlyList<ScriptDefinition> Find() => ToolChanges.Find(_registry, Originals, () => [_adapter], SetDns, () => Startup, Run);
+    private IReadOnlyList<ScriptDefinition> Find() => ToolChanges.Find(_registry, Originals, () => [_adapter], SetDns, () => Startup, Run, _system);
 
     private static WindowsService Service(string name) => WindowsServices.Known.Single(s => s.Name == name);
 
@@ -52,7 +57,267 @@ public sealed class ToolChangesTests : IDisposable
 
         // The networks are not even asked for.
         Assert.Empty(ToolChanges.Find(_registry, Originals, () => throw new InvalidOperationException(), SetDns,
-            () => throw new InvalidOperationException(), Run));
+            () => throw new InvalidOperationException(), Run, new ToolChanges.PowerAndFeatures(
+                () => throw new NotSupportedException(), _ => { }, _ => { }, _ => throw new NotSupportedException(), (_, _) => { },
+                () => throw new NotSupportedException(), (_, _) => { }, () => throw new NotSupportedException(), (_, _) => false)));
+    }
+
+    // ─── Power, waking up, features and updates ─────────────────────────────
+
+    /// <summary>Stands in for powrprof.dll and DISM.</summary>
+    private sealed class FakeSystem
+    {
+        public static readonly PowerPlanInfo Balanced = new(new("381b4222-f694-41f0-9685-ff5bb260df2e"), "Ausbalanciert", true);
+        public static readonly PowerPlanInfo Fast = new(new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"), "Höchstleistung", false);
+        public static readonly PowerPlanInfo Own = new(new("11111111-2222-3333-4444-555555555555"), "Mine", false);
+
+        public List<PowerPlanInfo> Plans = [Balanced, Fast, Own];
+        public List<BasePowerPlan> Restored = [];
+        public Dictionary<Guid, WakeTimers> Timers = new() { [Balanced.Guid] = new(1, 2), [Fast.Guid] = new(1, 1), [Own.Guid] = default };
+        public List<WakeDevice> Devices = [new("Mouse", true), new("Network card", false)];
+        public Dictionary<string, bool> Features = new() { ["TelnetClient"] = false, ["Recall"] = true };
+        public bool NeedsRestart, Refuses;
+
+        public Guid Active => Plans.Single(p => p.IsActive).Guid;
+
+        public ToolChanges.PowerAndFeatures Access => new(
+            () => Plans.ToList(), Activate,
+            plan =>
+            {
+                Restored.Add(plan);
+                Plans.Add((plan == BasePowerPlan.Balanced ? Balanced : Fast) with { IsActive = false });
+            },
+            plan => Timers[plan], (plan, timers) => Timers[plan] = timers,
+            () => Devices.ToList(), (name, on) => Devices[Devices.FindIndex(d => d.Name == name)] = new(name, on),
+            List, (feature, on) =>
+            {
+                Check();
+                Features[feature.Id] = on;
+                return NeedsRestart;
+            });
+
+        public void Activate(Guid plan)
+        {
+            Check();
+            Assert.Contains(Plans, p => p.Guid == plan);
+            Plans = Plans.Select(p => p with { IsActive = p.Guid == plan }).ToList();
+        }
+
+        public void Delete(Guid plan) => Plans.RemoveAll(p => p.Guid == plan);
+
+        public IReadOnlyList<FeatureState> List() =>
+            Features.Select(f => new FeatureState(OptionalFeatures.Known.Single(k => k.Id == f.Key), f.Value, false)).ToList();
+
+        private void Check()
+        {
+            if (Refuses) throw new InvalidOperationException("refused");
+        }
+    }
+
+    private void SwitchPlan(PowerPlanInfo plan) => PowerPlanManager.Switch(plan.Guid, _windows.Active, Originals, _windows.Activate);
+
+    private void DeletePlan(PowerPlanInfo plan) => PowerPlanManager.Delete(plan, Originals, _windows.Delete);
+
+    private void TurnFeature(string id, bool on) =>
+        OptionalFeatures.Set(_windows.List().Single(f => f.Feature.Id == id), on, Originals, _system.SetFeature);
+
+    private void UndoAll()
+    {
+        foreach (var change in Find())
+        {
+            change.Revert!();
+        }
+        Assert.Empty(Find());
+        Assert.Empty(Originals.Ids(""));
+    }
+
+    [Fact]
+    public void The_power_plan_from_before_the_first_switch_comes_back()
+    {
+        SwitchPlan(FakeSystem.Fast);
+        SwitchPlan(FakeSystem.Own);
+
+        var change = Assert.Single(Find());
+        Assert.Equal(("Power Plan Manager: Mine", "Ausbalanciert"), (change.Name, change.Description));
+        UndoAll();
+        Assert.Equal(FakeSystem.Balanced.Guid, _windows.Active);
+    }
+
+    [Fact]
+    public void A_power_plan_that_was_switched_back_or_elsewhere_is_not_listed()
+    {
+        SwitchPlan(FakeSystem.Fast);
+        _windows.Activate(FakeSystem.Own.Guid); // in Windows
+        Assert.Empty(Find());
+
+        // Now the one chosen in Windows is the one from before.
+        SwitchPlan(FakeSystem.Fast);
+        Assert.Equal("Mine", Assert.Single(Find()).Description);
+        SwitchPlan(FakeSystem.Own);
+        Assert.Empty(Originals.Ids(""));
+    }
+
+    [Fact]
+    public void A_refused_switch_keeps_what_was_remembered()
+    {
+        _windows.Refuses = true;
+        Assert.Throws<InvalidOperationException>(() => SwitchPlan(FakeSystem.Fast));
+        Assert.Empty(Originals.Ids(""));
+
+        _windows.Refuses = false;
+        SwitchPlan(FakeSystem.Fast);
+        _windows.Refuses = true;
+        Assert.Throws<InvalidOperationException>(() => SwitchPlan(FakeSystem.Own));
+        Assert.Equal("Ausbalanciert", Assert.Single(Find()).Description);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the user unticked that the plan comes back, but it is needed to switch
+    public void A_deleted_plan_of_Windows_is_restored_once_and_used_again(bool onlySwitch)
+    {
+        SwitchPlan(FakeSystem.Fast);
+        DeletePlan(FakeSystem.Balanced);
+
+        var changes = Find();
+        Assert.Equal(["Power Plan Manager: Ausbalanciert deleted", "Power Plan Manager: Höchstleistung"], changes.Select(c => c.Name));
+        foreach (var change in changes.Skip(onlySwitch ? 1 : 0))
+        {
+            change.Revert!();
+        }
+
+        Assert.Equal([BasePowerPlan.Balanced], _windows.Restored);
+        Assert.Equal(FakeSystem.Balanced.Guid, _windows.Active);
+        Assert.Empty(Originals.Ids(""));
+    }
+
+    [Fact]
+    public void Deleted_plans_that_cannot_come_back_or_are_back_are_not_listed()
+    {
+        SwitchPlan(FakeSystem.Own);
+        SwitchPlan(FakeSystem.Balanced);
+        DeletePlan(FakeSystem.Own);
+        Assert.Empty(Find());
+
+        DeletePlan(FakeSystem.Fast);
+        Assert.Single(Find());
+        _system.RestorePlan(BasePowerPlan.HighPerformance);
+        Assert.Empty(Find());
+    }
+
+    [Fact]
+    public void A_deleted_plan_of_the_users_own_cannot_be_switched_back_to()
+    {
+        _windows.Activate(FakeSystem.Own.Guid);
+        SwitchPlan(FakeSystem.Fast);
+        DeletePlan(FakeSystem.Own);
+        Assert.Empty(Find());
+    }
+
+    [Fact]
+    public void Wake_timers_come_back_in_the_plan_they_were_changed_in()
+    {
+        SleepWake.SetTimers(FakeSystem.Balanced.Guid, default, Originals, _system.Timers, _system.SetTimers);
+        SwitchPlan(FakeSystem.Fast);
+
+        Assert.Contains(Find(), c => (c.Name, c.Description) == ("Sleep & Battery: Timers of programs and tasks (Ausbalanciert)", "On"));
+        UndoAll();
+        Assert.Equal(new WakeTimers(1, 2), _windows.Timers[FakeSystem.Balanced.Guid]);
+        Assert.Equal(new WakeTimers(1, 1), _windows.Timers[FakeSystem.Fast.Guid]);
+    }
+
+    [Fact]
+    public void Devices_that_may_wake_the_PC_go_back_unless_they_are_gone()
+    {
+        SleepWake.SetDevice(_windows.Devices[0], false, Originals, _system.SetDevice);
+        SleepWake.SetDevice(_windows.Devices[1], true, Originals, _system.SetDevice);
+        Assert.Equal([("Sleep & Battery: Mouse", "On"), ("Sleep & Battery: Network card", "Off")], Find().Select(c => (c.Name, c.Description)));
+
+        var card = _windows.Devices[1];
+        _windows.Devices.RemoveAt(1);
+        Assert.Single(Find());
+        _windows.Devices.Add(card);
+        UndoAll();
+        Assert.Equal([new("Mouse", true), new("Network card", false)], _windows.Devices);
+    }
+
+    [Fact]
+    public void Windows_features_go_back_and_say_if_a_restart_is_needed()
+    {
+        TurnFeature("TelnetClient", true);
+        TurnFeature("Recall", false);
+        Assert.Equal([("Windows Features: Telnet Client", "Off"), ("Windows Features: Recall", "On")],
+            Find().Select(c => (c.Name, c.Description)));
+
+        _windows.NeedsRestart = true;
+        Assert.Throws<NotVisibleYetException>(Find()[0].Revert!);
+        _windows.NeedsRestart = false;
+        UndoAll();
+        Assert.Equal([false, true], _windows.Features.Values);
+    }
+
+    [Fact]
+    public void A_feature_that_Windows_refused_is_not_remembered_and_one_it_refuses_to_undo_stays_listed()
+    {
+        _windows.Refuses = true;
+        Assert.Throws<InvalidOperationException>(() => TurnFeature("Recall", false));
+        Assert.Empty(Originals.Ids(""));
+
+        _windows.Refuses = false;
+        TurnFeature("Recall", false);
+        _windows.Refuses = true;
+        Assert.Throws<InvalidOperationException>(Assert.Single(Find()).Revert!);
+        Assert.Single(Find());
+    }
+
+    [Fact]
+    public void Everything_else_is_listed_when_DISM_does_not_answer()
+    {
+        TurnFeature("Recall", false);
+        SwitchPlan(FakeSystem.Fast);
+
+        var changes = ToolChanges.Find(_registry, Originals, () => [], SetDns, () => [], Run,
+            _system with { Features = () => throw new TimeoutException() });
+        Assert.Equal("power-plan", Assert.Single(changes).Id);
+    }
+
+    [Fact]
+    public void A_pause_of_updates_ends_or_goes_back_to_the_earlier_one()
+    {
+        var now = DateTimeOffset.Now;
+        WindowsUpdates.Pause(_registry, Originals, now, now.AddDays(7));
+        WindowsUpdates.Pause(_registry, Originals, now, now.AddDays(14));
+        var change = Assert.Single(Find());
+        Assert.Equal(($"Windows Updates: Paused until {WindowsUpdates.DayOf(now.AddDays(14))}", "Not paused"), (change.Name, change.Description));
+        UndoAll();
+        Assert.Empty(_registry.Values);
+
+        WindowsUpdates.Pause(_registry, now, now.AddDays(3)); // in Windows Settings
+        WindowsUpdates.Pause(_registry, Originals, now, now.AddDays(35));
+        Assert.Equal($"Paused until {WindowsUpdates.DayOf(now.AddDays(3))}", Assert.Single(Find()).Description);
+        UndoAll();
+        Assert.Equal(WindowsUpdates.DayOf(now.AddDays(3)), WindowsUpdates.DayOf(WindowsUpdates.PausedUntil(_registry, now)!.Value));
+    }
+
+    [Fact]
+    public void A_pause_that_is_over_resumed_refused_or_changed_in_Windows_is_not_listed()
+    {
+        var now = DateTimeOffset.Now;
+        WindowsUpdates.Pause(_registry, Originals, now.AddDays(-8), now.AddDays(-1));
+        Assert.Empty(Find());
+
+        WindowsUpdates.Pause(_registry, Originals, now, now.AddDays(7));
+        WindowsUpdates.Resume(_registry, Originals);
+        Assert.Empty(Originals.Ids(""));
+
+        _registry.Refuses = (_, _) => true;
+        Assert.Throws<UnauthorizedAccessException>(() => WindowsUpdates.Pause(_registry, Originals, now, now.AddDays(7)));
+        Assert.Empty(Originals.Ids(""));
+        _registry.Refuses = (_, _) => false;
+
+        WindowsUpdates.Pause(_registry, Originals, now, now.AddDays(7));
+        WindowsUpdates.Pause(_registry, now, now.AddDays(21));
+        Assert.Empty(Find());
     }
 
     // ─── Switches ───────────────────────────────────────────────────────────

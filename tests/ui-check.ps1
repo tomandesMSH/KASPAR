@@ -917,6 +917,23 @@ $checkCommand = (Get-ItemProperty "$currentVersion\Run").KASPAR
 if ($checkCommand -notlike '"*\KASPAR.exe" --check-reverted') { throw "The entry for the sign-in is wrong: $checkCommand" }
 Start-Sleep -Seconds 1 # the menu closes with an animation
 
+# Left on for the command that undoes everything: a pause of updates and another power plan.
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('pauses updates')
+Select-Update 'Pause for 1 week'
+Start-Sleep -Seconds 1
+Click-Button 'Apply'
+Wait-For 'the second pause in the status line' { Find-Named 'Windows Updates: updates are paused until *' } | Out-Null
+function Get-ActivePlan { if ((powercfg.exe /getactivescheme | Out-String) -match '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}') { $Matches[0] } else { throw 'The power plan cannot be read.' } }
+$planBefore = Get-ActivePlan
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('power plan manager')
+Click-Button 'Open Power Plan Manager'
+Click-Button 'Continue'
+Click-Button 'Switch'
+Wait-For 'the power plan in the status line' { Find-Named 'Power Plan Manager: * is now the active plan.' } | Out-Null
+if ((Get-ActivePlan) -eq $planBefore) { throw 'The power plan did not change.' }
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('')
+Start-Sleep -Seconds 1
+
 # Only looked at here. The command line further down turns everything off.
 Click-Button 'Profile'
 Click-Button 'Undo what KASPAR changed...' 'MenuItem'
@@ -924,7 +941,11 @@ Wait-For 'the tweak from before in the list' {
     Find-Named 'Disable Recall Snapshots' |
         Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' } |
         Select-Object -First 1
-} | Out-Null
+} 120 | Out-Null # DISM lists the features first
+foreach ($change in 'Windows Updates: Paused until *Not paused', 'Windows Features: Telnet Client *',
+    'Sleep & Battery: Timers of programs and tasks (*) *On') {
+    Wait-For "'$change' in the list" { Find-Named $change -AlsoOffscreen } | Out-Null
+}
 Wait-For 'the service that was turned off in the list' { Find-Named 'Background Services: Printing *On' -AlsoOffscreen } | Out-Null
 Wait-For 'the startup program that was turned off in the list' { Find-Named "Startup Apps: $startupName *On" -AlsoOffscreen } | Out-Null
 Wait-For 'the camera that was turned off in the list' { Find-Named 'App Permissions: Camera for desktop programs *On' -AlsoOffscreen } | Out-Null
@@ -949,7 +970,7 @@ function Run-Command([string] $arguments, [int] $expected) {
     $command = Start-Process $App $arguments -PassThru -RedirectStandardOutput $file
     # Read now, or the exit code is not there after the end.
     $command.Handle | Out-Null
-    if (-not $command.WaitForExit(60000)) { $command.Kill(); throw "KASPAR.exe $arguments does not end." }
+    if (-not $command.WaitForExit(300000)) { $command.Kill(); throw "KASPAR.exe $arguments does not end." }
     $text = Get-Content $file -Raw
     Write-Host "KASPAR.exe $arguments -> $($command.ExitCode)`n$text"
     if ($command.ExitCode -ne $expected) { throw "Expected exit code $expected." }
@@ -999,6 +1020,13 @@ foreach ($expected in "Startup Apps: $startupName", "Startup Apps: $taskName", '
     if ($undone -notlike "*${expected}: put back*") { throw "The command line did not put this back: $expected" }
 }
 if ($undone -like "*Right-Click Menu Items: $menuName*") { throw 'A menu entry that is shown again does not have to be put back.' }
+foreach ($expected in 'Windows Updates: Paused until *', 'Power Plan Manager: *', 'Windows Features: Telnet Client', 'Sleep & Battery: Timers of programs and tasks (*)') {
+    if ($undone -notlike "*${expected}: put back*") { throw "The command line did not put this back: $expected" }
+}
+if ((Get-Item $updateSettings).GetValueNames() -like 'Pause*Time') { throw 'Updates are still paused.' }
+if ((Get-ActivePlan) -ne $planBefore) { throw 'The power plan is not the one from before.' }
+if ((Get-WakeTimers) -ne 1) { throw 'The wake timers are still turned off.' }
+if ((Test-Telnet) -ne $telnetBefore) { throw 'The Telnet client is not as before.' }
 if ((Get-ScheduledTask $taskName).State -eq 'Disabled') { throw 'The scheduled task is still turned off.' }
 $state = (Get-ItemProperty "$currentVersion\Explorer\StartupApproved\Run").$startupName
 if ($state[0] -ne 2) { throw "The startup program is still turned off: $state" }
