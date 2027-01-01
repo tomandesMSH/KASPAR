@@ -73,6 +73,9 @@ internal static class RestorePoint
         }
     }
 
+    /// <summary>A slow hard drive can take several minutes. Giving up early would report a failure while Windows still works on it.</summary>
+    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
+
     private static void RunScript(string command, string failure)
     {
         var script = $$"""
@@ -104,7 +107,7 @@ internal static class RestorePoint
         process.Start();
         var stderr = process.StandardError.ReadToEndAsync();
 
-        if (!process.WaitForExit(60_000))
+        if (!process.WaitForExit(Timeout))
         {
             try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
             throw new TimeoutException($"{failure}: Windows did not finish in time.");
