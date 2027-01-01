@@ -23,7 +23,8 @@ internal sealed class CommandLine(
         KASPAR.exe --revert <profile>    Turns off the tweaks of a profile
         KASPAR.exe --reapply             Turns on again what Windows turned off, for example in an update
         KASPAR.exe --revert-all          Turns off the tweaks that were turned on with KASPAR, and puts back
-                                         services, DNS servers, region and Windows version lock
+                                         services, DNS servers, region, Windows version lock, startup apps,
+                                         app permissions and right-click menu items
         KASPAR.exe --export <file>       Saves the tweaks that are on as a profile
         KASPAR.exe --list                Lists all tweaks with their state
 
