@@ -4,6 +4,7 @@ using Xunit;
 
 namespace KASPAR.Tests;
 
+[Collection(ChangesWindows.Name)]
 public sealed class RepairsTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("kaspar").FullName;

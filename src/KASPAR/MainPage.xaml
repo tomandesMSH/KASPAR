@@ -222,16 +222,19 @@
                 </DropDownButton>
                 <DropDownButton Content="Profile">
                     <DropDownButton.Flyout>
-                        <MenuFlyout>
+                        <MenuFlyout Opening="ProfileMenu_Opening">
                             <MenuFlyoutItem Text="Export enabled tweaks..." Click="ExportProfile_Click" />
                             <MenuFlyoutItem Text="Import..." Click="ImportProfile_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Undo what KASPAR changed..." Click="UndoAll_Click" />
+                            <ToggleMenuFlyoutItem x:Name="RevertCheckItem" Text="Tell me at sign-in when Windows reverts tweaks" Click="RevertCheck_Click" />
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
                 <TextBlock x:Name="SelectionCountText" Text="0 selected" Foreground="#5A5A6A" VerticalAlignment="Center" Margin="8,0,0,0" />
             </StackPanel>
 
-            <ScrollViewer Grid.Row="4" Margin="32,8,32,0">
+            <ScrollViewer x:Name="CardsScroller" Grid.Row="4" Margin="32,8,32,0">
                 <StackPanel>
                     <TextBlock x:Name="NoneVisibleText" Foreground="#8A8A9A" Margin="0,20,0,0" Visibility="Collapsed" />
                     <StackPanel x:Name="PinnedPanel" Margin="17,20,17,0" Spacing="12" Visibility="Collapsed">

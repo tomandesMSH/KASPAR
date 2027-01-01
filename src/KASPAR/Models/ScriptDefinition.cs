@@ -24,6 +24,8 @@ public sealed class ScriptDefinition
     public Func<IRegistryReader, TweakState>? Detect { get; init; }
     /// <summary>The registry values behind the tweak, to show them to the user; null for tweaks that work differently.</summary>
     internal RegistryTweak? RegistryValues { get; init; }
+    /// <summary>For a tweak without <see cref="Detect"/>: whether KASPAR has saved something that Revert would bring back.</summary>
+    internal Func<OriginalValueStore, bool>? HasSavedChange { get; init; }
     public TweakState GetState(IRegistryReader reader) => Detect?.Invoke(reader) ?? TweakState.Unknown;
     /// <summary>Shows its own dialog and returns the outcome, or null if the user cancelled; only set for <see cref="Interactive"/> entries.</summary>
     public Func<XamlRoot, Task<ScriptResult?>>? Dialog { get; init; }

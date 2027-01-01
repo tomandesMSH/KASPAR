@@ -48,6 +48,21 @@ internal sealed partial record SignedInUser(string Name, string? Sid)
             ?? @"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")
         : Environment.GetFolderPath(Environment.SpecialFolder.Startup);
 
+    /// <summary>The Documents folder of the user whose settings KASPAR changes.</summary>
+    public static string DocumentsFolder() => Other is { Sid: { } sid }
+        ? Expand(new SystemRegistryReader(sid).ReadValue(RegistryHive.CurrentUser, ShellFolders, "Personal") as string
+            ?? @"%USERPROFILE%\Documents")
+        : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+    /// <summary>
+    /// The profile folder of a user, or null if it is not known. Read from the settings of the PC, because the user can
+    /// change the paths in their own settings, and KASPAR deletes files there with administrator rights.
+    /// </summary>
+    public static string? ProfileFolder(string sid) => new SystemRegistryReader().ReadValue(
+        RegistryHive.LocalMachine, $@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{sid}", "ProfileImagePath") is string path
+            ? Environment.ExpandEnvironmentVariables(path)
+            : null;
+
     // ─── Windows ────────────────────────────────────────────────────────────
 
     private static SignedInUser? Find()

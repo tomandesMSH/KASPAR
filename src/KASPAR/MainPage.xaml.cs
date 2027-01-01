@@ -23,14 +23,16 @@ public sealed partial class MainPage : Page
     private readonly HistoryStore _history = new(HistoryStore.DefaultPath);
     private readonly UiStateStore _uiState = new(UiStateStore.DefaultPath);
     private IReadOnlyList<RevertedTweak> _reverted = [];
-    /// <summary>The categories that were open before a search opened all of them; null while there is no search.</summary>
-    private List<CategoryViewModel>? _openBeforeSearch;
+    /// <summary>The categories that were open before a search or "Only enabled" opened all of them; null without such a filter.</summary>
+    private List<CategoryViewModel>? _openBeforeFilter;
     /// <summary>Names of the tweaks changed since KASPAR started that Windows picks up only after a restart.</summary>
     private readonly SortedSet<string> _waitingForRestart = [];
     private readonly List<ScriptCardViewModel> _pinned;
     /// <summary>The tweaks the last run turned on, for the Undo button.</summary>
     private List<ScriptDefinition> _undo = [];
     private readonly ActionQueue _actions;
+    /// <summary>The category that was clicked last in the sidebar.</summary>
+    private CategoryViewModel? _scrollTarget;
 
     public MainPage()
     {
@@ -66,6 +68,8 @@ public sealed partial class MainPage : Page
         CategoriesList.ItemsSource = _categories;
         CategoryNav.ItemsSource = _categories;
 
+        RepairRevertCheck();
+
         Loaded += MainPage_Loaded;
     }
 
@@ -88,8 +92,7 @@ public sealed partial class MainPage : Page
             {
                 AdminWarning.Severity = InfoBarSeverity.Informational;
                 AdminWarning.Title = $"KASPAR changes the settings of {signedIn.Name}, with the administrator rights of {admin}.";
-                AdminWarning.Message = $"Some changes show only after {signedIn.Name} signs out and in again. Uninstall Apps, and the personal "
-                    + $"files in Free Up Space, are still those of {admin}.";
+                AdminWarning.Message = $"Some changes show only after {signedIn.Name} signs out and in again.";
             }
             AdminWarning.IsOpen = true;
         }
@@ -106,7 +109,7 @@ public sealed partial class MainPage : Page
             category.PropertyChanged += (_, e) =>
             {
                 // The search and "Only enabled" open everything by themselves; that is not the user's choice.
-                if (e.PropertyName == nameof(CategoryViewModel.IsExpanded) && _openBeforeSearch is null && OnlyOnToggle.IsChecked != true)
+                if (e.PropertyName == nameof(CategoryViewModel.IsExpanded) && _openBeforeFilter is null)
                 {
                     _uiState.SaveOpenCategories(_categories.Where(c => c.IsExpanded).Select(c => c.Name));
                 }
@@ -175,10 +178,11 @@ public sealed partial class MainPage : Page
         ApplyFilter();
         if (OnlyOnToggle.IsChecked == true)
         {
-            foreach (var category in _categories)
-            {
-                category.IsExpanded = true;
-            }
+            OpenAllCategories();
+        }
+        else
+        {
+            RestoreOpenBeforeFilter();
         }
     }
 
@@ -187,52 +191,93 @@ public sealed partial class MainPage : Page
         ApplyFilter();
         if (!string.IsNullOrWhiteSpace(sender.Text))
         {
-            _openBeforeSearch ??= _categories.Where(c => c.IsExpanded).ToList();
-            foreach (var category in _categories)
-            {
-                category.IsExpanded = true;
-            }
+            OpenAllCategories();
+            // Further down the first results would be above the visible part.
+            CardsScroller.ChangeView(null, 0, null, disableAnimation: true);
         }
         else
         {
-            RestoreOpenBeforeSearch();
+            RestoreOpenBeforeFilter();
         }
     }
 
-    private void RestoreOpenBeforeSearch()
+    private void OpenAllCategories()
     {
-        if (_openBeforeSearch is null)
+        _openBeforeFilter ??= _categories.Where(c => c.IsExpanded).ToList();
+        foreach (var category in _categories)
+        {
+            category.IsExpanded = true;
+        }
+    }
+
+    /// <summary>Does nothing while there still is a search or "Only enabled".</summary>
+    private void RestoreOpenBeforeFilter()
+    {
+        if (_openBeforeFilter is null || OnlyOnToggle.IsChecked == true || !string.IsNullOrWhiteSpace(SearchBox.Text))
         {
             return;
         }
         foreach (var category in _categories)
         {
-            category.IsExpanded = _openBeforeSearch.Contains(category) || OnlyOnToggle.IsChecked == true;
+            category.IsExpanded = _openBeforeFilter.Contains(category);
         }
-        _openBeforeSearch = null;
+        _openBeforeFilter = null;
     }
 
     /// <summary>Opens a category and scrolls to it. A filter that hides the whole category is turned off.</summary>
-    private void CategoryNav_Click(object sender, RoutedEventArgs e)
+    private async void CategoryNav_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: CategoryViewModel category })
         {
             return;
         }
 
-        if (!category.HasVisibleScripts)
+        var endsFilter = !category.HasVisibleScripts;
+        if (endsFilter)
         {
             OnlyOnToggle.IsChecked = false;
             SearchBox.Text = "";
             // Now and not in Search_TextChanged, which comes later and would close the category again.
-            RestoreOpenBeforeSearch();
+            RestoreOpenBeforeFilter();
             ApplyFilter();
         }
         category.IsExpanded = true;
         CategoriesList.UpdateLayout();
-        (CategoriesList.ContainerFromItem(category) as FrameworkElement)?.StartBringIntoView(
-            new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = true });
+        if (CategoriesList.ContainerFromItem(category) is not FrameworkElement header)
+        {
+            return;
+        }
+
+        _scrollTarget = category;
+        var place = PlaceInList(header);
+        ScrollToTop(header, animate: true);
+        // After a filter the cards above come back over several layout passes and push the category down again.
+        for (var i = 0; i < 10; i++)
+        {
+            await Task.Delay(100);
+            if (_scrollTarget != category)
+            {
+                return; // Another category was clicked, and that click does the scrolling now.
+            }
+            if (PlaceInList(header) is var now && now != place)
+            {
+                place = now;
+                ScrollToTop(header, animate: false);
+            }
+        }
+        if (endsFilter && header.TransformToVisual(CardsScroller).TransformPoint(default).Y is var top
+            && (top < 0 || top >= CardsScroller.ActualHeight))
+        {
+            ScrollToTop(header, animate: false);
+        }
     }
+
+    /// <summary>Changes when cards above or below the category appear, but not when the user scrolls.</summary>
+    private (double Top, double ListHeight) PlaceInList(FrameworkElement header) =>
+        (header.TransformToVisual(CategoriesList).TransformPoint(default).Y, CategoriesList.ActualHeight);
+
+    private static void ScrollToTop(FrameworkElement header, bool animate) => header.StartBringIntoView(
+        new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = animate });
 
     private void SearchAccelerator_Invoked(
         Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
@@ -246,7 +291,14 @@ public sealed partial class MainPage : Page
     /// <summary>Updates the banner's list. Only startup opens the banner; later calls can just shrink or close it.</summary>
     private void UpdateRevertedBar()
     {
-        _reverted = _applied.FindReverted(_allCards.Select(c => c.Definition), _registry);
+        try
+        {
+            _reverted = _applied.FindReverted(_allCards.Select(c => c.Definition), _registry);
+        }
+        catch (IOException)
+        {
+            _reverted = []; // The banner is only a hint, and the next change says that the list cannot be read.
+        }
         RevertedBar.Title = _reverted.Count == 1 ? "Windows reverted 1 tweak" : $"Windows reverted {_reverted.Count} tweaks";
         RevertedList.Text = string.Join("\n", _reverted.Select(r => $"{r.Script.Name} (turned on in build {r.AppliedOnBuild})"))
             + $"\nCurrent Windows build: {WindowsBuild.Current(_registry)}";
@@ -277,6 +329,67 @@ public sealed partial class MainPage : Page
 
     private void KeepReverted_Click(object sender, RoutedEventArgs e) =>
         StatusMessageText.Text = "Tweaks left as they are." + UpdateApplied(() => _applied.Remove(_reverted.Select(r => r.Script.Id)));
+
+    // ─── Check at sign-in ───────────────────────────────────────────────────
+
+    /// <summary>
+    /// The check runs as the user who signs in, and the list of enabled tweaks is in the files of the administrator whose
+    /// password was entered. That user cannot read it, so there would never be a message.
+    /// </summary>
+    private static bool CanCheckAtSignIn => SignedInUser.Other is null;
+
+    /// <summary>Read each time, because Task Manager and the Startup Apps tool can turn it off too.</summary>
+    private void ProfileMenu_Opening(object? sender, object e)
+    {
+        RevertCheckItem.IsEnabled = CanCheckAtSignIn;
+        try
+        {
+            RevertCheckItem.IsChecked = CanCheckAtSignIn && RevertCheck.IsOn(new SystemRegistry());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            RevertCheckItem.IsChecked = false;
+        }
+    }
+
+    private void RevertCheck_Click(object sender, RoutedEventArgs e)
+    {
+        // The click has changed the check mark already.
+        var turnOn = RevertCheckItem.IsChecked;
+        try
+        {
+            if (turnOn)
+            {
+                RevertCheck.TurnOn(new SystemRegistry(), Environment.ProcessPath!);
+            }
+            else
+            {
+                RevertCheck.TurnOff(new SystemRegistry());
+            }
+            StatusMessageText.Text = turnOn
+                ? "KASPAR looks at each sign-in whether Windows reverted tweaks, and says so. It does not keep running."
+                : "KASPAR no longer starts at sign-in.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            StatusMessageText.Text = $"Could not change the check at sign-in: {ex.Message}";
+        }
+    }
+
+    private static void RepairRevertCheck()
+    {
+        try
+        {
+            if (CanCheckAtSignIn)
+            {
+                RevertCheck.Repair(new SystemRegistry(), Environment.ProcessPath!, File.Exists);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Not worth a message at startup. The menu shows whether the check is on.
+        }
+    }
 
     // ─── Presets ────────────────────────────────────────────────────────────
 
@@ -365,6 +478,30 @@ public sealed partial class MainPage : Page
         await ApplyPlanAsync(plan, "Applying Profile...", "Import profile");
     }
 
+    // ─── Undo everything ────────────────────────────────────────────────────
+
+    private async void UndoAll_Click(object sender, RoutedEventArgs e) =>
+        await _actions.RunAsync("undo all", UndoAllAsync);
+
+    private async Task UndoAllAsync()
+    {
+        RefreshStates();
+        var found = _applied.FindToUndo(_allCards.Select(c => c.Definition), _registry, OriginalValueStore.Default);
+        // Asking Windows for the networks can take a moment.
+        var chosen = await UndoAllDialog.ShowAsync(XamlRoot, found, await Task.Run(ToolChanges.Find));
+        if (chosen.Count == 0)
+        {
+            return;
+        }
+
+        await RevertAsync(chosen);
+        if (!found.Except(chosen).Any())
+        {
+            // Windows turned these off already, so there is nothing left to remind the user of.
+            StatusMessageText.Text += UpdateApplied(() => _applied.Remove(_reverted.Select(r => r.Script.Id)));
+        }
+    }
+
     // ─── Selection ──────────────────────────────────────────────────────────
 
     private void ScriptCard_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
@@ -388,7 +525,7 @@ public sealed partial class MainPage : Page
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var card in _categories.SelectMany(c => c.VisibleScripts).Where(c => c.IsUsable))
+        foreach (var card in _categories.SelectMany(c => c.VisibleScripts).Where(c => c.IsInSelectAll))
         {
             card.IsSelected = true;
         }
@@ -604,35 +741,25 @@ public sealed partial class MainPage : Page
         {
             var s = toRevert[i];
             dialog.AddLog($"Reverting: {s.Name}...", RunProgressDialog.LineStyle.Running);
-            try
+            var runTask = ScriptRunner.RunTweakAsync(s.Revert!);
+            // Longer than the 15 s + 4 s the classic menu tweak may spend waiting for Explorer to close and come back.
+            if (await Task.WhenAny(runTask, Task.Delay(TimeSpan.FromSeconds(20))) != runTask)
             {
-                var runTask = ScriptRunner.RunTweakAsync(s.Revert!);
-                // Longer than the 15 s + 4 s the classic menu tweak may spend waiting for Explorer to close and come back.
-                var completed = await Task.WhenAny(runTask, Task.Delay(TimeSpan.FromSeconds(20)));
-
-                if (completed != runTask)
-                {
-                    throw new TimeoutException("Timed out, tweak was probably applied/reverted but did not confirm it, this is a common issue and is being worked on.");
-                }
-
-                var result = await runTask;
-                _history.Add(s.Name, "Revert", result);
-                if (result.Success)
-                {
-                    dialog.AddLog($"  {s.Name} - reverted{Hint(s, result)}", RunProgressDialog.LineStyle.Ok);
-                    reverted.Add(s);
-                    succeeded++;
-                }
-                else
-                {
-                    dialog.AddLog($"  {s.Name} - failed: {result.Message}", RunProgressDialog.LineStyle.Error);
-                    failed++;
-                }
+                // It cannot be stopped, and going on would call it failed while it still changes Windows.
+                dialog.AddLog($"  {s.Name} - takes longer than usual, please wait...", RunProgressDialog.LineStyle.Running);
             }
-            catch (Exception ex)
+
+            var result = await runTask;
+            _history.Add(s.Name, "Revert", result);
+            if (result.Success)
             {
-                _history.Add(s.Name, "Revert", new ScriptResult(false, ex.Message));
-                dialog.AddLog($"  {s.Name} - error: {ex.Message}", RunProgressDialog.LineStyle.Error);
+                dialog.AddLog($"  {s.Name} - reverted{Hint(s, result)}", RunProgressDialog.LineStyle.Ok);
+                reverted.Add(s);
+                succeeded++;
+            }
+            else
+            {
+                dialog.AddLog($"  {s.Name} - failed: {result.Message}", RunProgressDialog.LineStyle.Error);
                 failed++;
             }
             dialog.SetProgress((i + 1) * 100 / toRevert.Count);
@@ -648,7 +775,7 @@ public sealed partial class MainPage : Page
         RemindToRestart(reverted);
         // What failed can be tried again; the rest of the last run stays undoable.
         OfferUndo(_undo.Except(reverted));
-        // Even a failed or timed-out revert means the user no longer wants the tweak, so stop watching it.
+        // Even a failed revert means the user no longer wants the tweak, so stop watching it.
         var warning = UpdateApplied(() => _applied.Remove(toRevert.Select(s => s.Id)));
         StatusMessageText.Text = $"Last revert: {succeeded}/{toRevert.Count} scripts OK" + warning;
         await shown;

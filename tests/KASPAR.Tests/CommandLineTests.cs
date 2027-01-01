@@ -11,11 +11,13 @@ public sealed class CommandLineTests : IDisposable
     private readonly StringWriter _output = new();
     private readonly Dictionary<string, TweakState> _states = [];
     private readonly List<ScriptDefinition> _scripts = [];
+    private readonly List<ScriptDefinition> _toolChanges = [];
     private string? _obstacle;
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     private AppliedTweakStore Applied => new(Path.Combine(_dir, "applied.json"));
+    private OriginalValueStore Originals => new(Path.Combine(_dir, "originals.json"));
     private HistoryStore History => new(Path.Combine(_dir, "history.json"));
 
     private void Add(string id, TweakState state, int minBuild = 0, Exception? error = null, bool needsRestart = false)
@@ -34,7 +36,8 @@ public sealed class CommandLineTests : IDisposable
     }
 
     private int Run(params string[] args) => new CommandLine(
-        _scripts, new FakeRegistry(), 19045, _output, () => Applied, () => History, () => _obstacle).Execute(args);
+        _scripts, new FakeRegistry(), 19045, _output, () => Applied, () => History, () => Originals, () => _obstacle,
+        () => _toolChanges).Execute(args);
 
     private string Profile(params string[] ids)
     {
@@ -113,6 +116,98 @@ public sealed class CommandLineTests : IDisposable
     }
 
     [Fact]
+    public void Reapply_turns_on_only_what_was_turned_on_with_KASPAR()
+    {
+        Add("reverted", TweakState.Off);
+        Add("partial", TweakState.Partial);
+        Add("still", TweakState.On);
+        Add("never", TweakState.Off);
+        Applied.Add(["reverted", "partial", "still"], "1");
+
+        Assert.Equal(CommandLine.Done, Run("--reapply"));
+
+        Assert.Equal(TweakState.On, _states["reverted"]);
+        Assert.Equal(TweakState.On, _states["partial"]);
+        Assert.Equal(TweakState.Off, _states["never"]);
+        Assert.Contains("Tweak reverted: turned on again", _output.ToString());
+        Assert.Contains("2 changed, 0 failed", _output.ToString());
+        Assert.Equal(["Tweak partial", "Tweak reverted"], History.Entries.Select(e => e.Name).Order());
+
+        Assert.Equal(CommandLine.Done, Run("--reapply"));
+        Assert.Contains("still in place", _output.ToString());
+    }
+
+    [Fact]
+    public void Reapply_changes_nothing_when_there_is_an_obstacle()
+    {
+        Add("reverted", TweakState.Off);
+        Applied.Add(["reverted"], "1");
+        _obstacle = "KASPAR is open.";
+        Assert.Equal(CommandLine.NotStarted, Run("--reapply"));
+        Assert.Equal(TweakState.Off, _states["reverted"]);
+    }
+
+    [Fact]
+    public void Revert_all_turns_off_only_what_was_turned_on_with_KASPAR()
+    {
+        Add("on", TweakState.On);
+        Add("partial", TweakState.Partial);
+        Add("already-off", TweakState.Off);
+        Add("own", TweakState.On);
+        Applied.Add(["on", "partial", "already-off"], "1");
+
+        Assert.Equal(CommandLine.Done, Run("--revert-all"));
+
+        Assert.Equal(TweakState.Off, _states["on"]);
+        Assert.Equal(TweakState.Off, _states["partial"]);
+        Assert.Equal(TweakState.On, _states["own"]);
+        Assert.Contains("2 changed, 0 failed", _output.ToString());
+        Assert.Equal(["Tweak on", "Tweak partial"], History.Entries.Select(e => e.Name).Order());
+        Assert.Empty(Applied.FindReverted(_scripts, new FakeRegistry()));
+
+        Assert.Equal(CommandLine.Done, Run("--revert-all"));
+        Assert.Contains("Nothing that was changed with KASPAR is left to undo.", _output.ToString());
+    }
+
+    [Fact]
+    public void Revert_all_also_takes_back_what_the_tools_changed()
+    {
+        var undone = new List<string>();
+        ScriptDefinition Change(string name, Action undo) =>
+            new() { Id = name, Name = name, Description = "", Tag = ScriptTag.Safe, Revert = undo };
+        _toolChanges.Add(Change("DNS", () => throw new InvalidOperationException("no luck")));
+        _toolChanges.Add(Change("Service", () => undone.Add("Service")));
+
+        Assert.Equal(CommandLine.SomeFailed, Run("--revert-all"));
+
+        Assert.Equal(["Service"], undone);
+        Assert.Contains("DNS: failed: no luck", _output.ToString());
+        Assert.Contains("Service: put back", _output.ToString());
+        Assert.Contains("1 changed, 1 failed", _output.ToString());
+    }
+
+    [Fact]
+    public void Revert_all_goes_on_after_a_failure_and_shows_it_in_the_exit_code()
+    {
+        Add("bad", TweakState.On, error: new InvalidOperationException("no luck"));
+        Add("good", TweakState.On);
+        Applied.Add(["bad", "good"], "1");
+        Assert.Equal(CommandLine.SomeFailed, Run("--revert-all"));
+        Assert.Equal(TweakState.Off, _states["good"]);
+        Assert.Contains("Tweak bad: failed: no luck", _output.ToString());
+    }
+
+    [Fact]
+    public void Revert_all_changes_nothing_when_there_is_an_obstacle()
+    {
+        Add("on", TweakState.On);
+        Applied.Add(["on"], "1");
+        _obstacle = "KASPAR is open.";
+        Assert.Equal(CommandLine.NotStarted, Run("--revert-all"));
+        Assert.Equal(TweakState.On, _states["on"]);
+    }
+
+    [Fact]
     public void Nothing_changes_when_there_is_an_obstacle()
     {
         Add("off", TweakState.Off);
@@ -158,6 +253,8 @@ public sealed class CommandLineTests : IDisposable
     [InlineData("--apply", "no-such-file.json")]
     [InlineData("--apply", "")]
     [InlineData("--list", "x")]
+    [InlineData("--reapply", "x")]
+    [InlineData("--revert-all", "x")]
     public void Wrong_use_starts_nothing(params string[] args)
     {
         Assert.Equal(CommandLine.NotStarted, Run(args));

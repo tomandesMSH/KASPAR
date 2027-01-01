@@ -9,7 +9,8 @@ namespace KASPAR.Services;
 internal sealed record RevertedTweak(ScriptDefinition Script, string AppliedOnBuild);
 
 /// <summary>Remembers which tweaks the user turned on, and on which Windows build, in a small JSON file.</summary>
-internal sealed class AppliedTweakStore
+/// <remarks>Everything but the constructor throws an <see cref="IOException"/> while the file cannot be read.</remarks>
+internal sealed class AppliedTweakStore(string path)
 {
     /// <summary>Not under LocalAppData\KASPAR: that is Velopack's install folder and is wiped on uninstall.</summary>
     public static string DefaultPath => Path.Combine(
@@ -19,20 +20,15 @@ internal sealed class AppliedTweakStore
     internal static string FileName(string? otherUser) =>
         otherUser is null ? "applied-tweaks.json" : $"applied-tweaks-{otherUser}.json";
 
-    private readonly string _path;
-    private readonly Dictionary<string, string> _buildById;
+    private Dictionary<string, string>? _buildById;
 
-    public AppliedTweakStore(string path)
-    {
-        _path = path;
-        _buildById = Load(path);
-    }
+    private Dictionary<string, string> BuildById => _buildById ??= Load();
 
     public void Add(IEnumerable<string> ids, string build)
     {
         foreach (var id in ids)
         {
-            _buildById[id] = build;
+            BuildById[id] = build;
         }
         Save();
     }
@@ -41,36 +37,49 @@ internal sealed class AppliedTweakStore
     {
         foreach (var id in ids)
         {
-            _buildById.Remove(id);
+            BuildById.Remove(id);
         }
         Save();
     }
 
     /// <summary>Remembered tweaks that are now Off or Partial. Unknown is not reported, since nothing proves a change.</summary>
     public IReadOnlyList<RevertedTweak> FindReverted(IEnumerable<ScriptDefinition> scripts, IRegistryReader reader) =>
-        scripts.Where(s => _buildById.ContainsKey(s.Id) && s.GetState(reader) is TweakState.Off or TweakState.Partial)
-            .Select(s => new RevertedTweak(s, _buildById[s.Id]))
+        scripts.Where(s => BuildById.ContainsKey(s.Id) && s.GetState(reader) is TweakState.Off or TweakState.Partial)
+            .Select(s => new RevertedTweak(s, BuildById[s.Id]))
             .ToList();
 
-    private static Dictionary<string, string> Load(string path)
+    /// <summary>
+    /// The tweaks KASPAR turned on that still have something to undo. Also those with a value saved for Revert: when a revert
+    /// fails, the tweak is no longer remembered here, but the value is kept.
+    /// </summary>
+    public IReadOnlyList<ScriptDefinition> FindToUndo(
+        IEnumerable<ScriptDefinition> scripts, IRegistryReader reader, OriginalValueStore originals) =>
+        scripts.Where(s => s.Revert is not null && (s.HasSavedChange is { } hasSaved
+                ? hasSaved(originals)
+                : (BuildById.ContainsKey(s.Id) || s.RegistryValues?.HasSaved(originals) == true) && s.GetState(reader) != TweakState.Off))
+            .ToList();
+
+    private Dictionary<string, string> Load()
     {
         try
         {
-            return JsonSerializer.Deserialize(File.ReadAllText(path), AppliedTweakJson.Default.DictionaryStringString) ?? [];
+            return SavedFile.Read(path) is { } json
+                ? JsonSerializer.Deserialize(json, AppliedTweakJson.Default.DictionaryStringString) ?? []
+                : [];
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
-            return []; // missing or damaged: start over rather than block the app
+            return []; // damaged: start over rather than block the app
         }
     }
 
     /// <summary>Writes a temp file first, so a crash cannot leave a half-written list behind.</summary>
     private void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-        var temp = _path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(_buildById, AppliedTweakJson.Default.DictionaryStringString));
-        File.Move(temp, _path, overwrite: true);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(BuildById, AppliedTweakJson.Default.DictionaryStringString));
+        File.Move(temp, path, overwrite: true);
     }
 }
 

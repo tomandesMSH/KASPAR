@@ -16,6 +16,8 @@ internal sealed class HistoryStore(string path)
     public static string DefaultPath => Path.Combine(Path.GetDirectoryName(AppliedTweakStore.DefaultPath)!, "history.json");
 
     private List<HistoryEntry>? _entries;
+    /// <summary>False if there are entries that could not be read. They must not be replaced then.</summary>
+    private bool _canSave = true;
 
     public IReadOnlyList<HistoryEntry> Entries => _entries ??= Load();
 
@@ -29,6 +31,7 @@ internal sealed class HistoryStore(string path)
     public void Clear()
     {
         _entries = [];
+        _canSave = true;
         Save();
     }
 
@@ -36,12 +39,21 @@ internal sealed class HistoryStore(string path)
     {
         try
         {
-            var entries = JsonSerializer.Deserialize(File.ReadAllText(path), HistoryJson.Default.ListHistoryEntry) ?? [];
+            if (SavedFile.Read(path) is not { } json)
+            {
+                return [];
+            }
+            var entries = JsonSerializer.Deserialize(json, HistoryJson.Default.ListHistoryEntry) ?? [];
             return entries.Where(e => e is { Name: not null, Action: not null, Message: not null }).ToList();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
-            return []; // missing or damaged: start over rather than block the app
+            return []; // damaged: start over rather than block the app
+        }
+        catch (IOException)
+        {
+            _canSave = false;
+            return [];
         }
     }
 
@@ -51,6 +63,10 @@ internal sealed class HistoryStore(string path)
     /// </summary>
     private void Save()
     {
+        if (!_canSave)
+        {
+            return;
+        }
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

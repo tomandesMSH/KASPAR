@@ -4,40 +4,80 @@ using Microsoft.Win32;
 namespace KASPAR.Services.Tweaks;
 
 /// <summary>One program that starts when the user signs in.</summary>
-/// <param name="Command">The command line from the registry, or the path of the file in the Startup folder.</param>
+/// <param name="Command">The command line from the registry, the path of the file in the Startup folder, or the id of a packaged app.</param>
 /// <param name="ApprovalKey">The key where Windows notes under <paramref name="ApprovalName"/> whether the entry is turned off.</param>
 internal sealed record StartupApp(
-    string Name, string Command, bool Enabled, RegistryHive Hive, string ApprovalKey, string ApprovalName);
+    string Name, string Command, bool Enabled, RegistryHive Hive, string ApprovalKey, string ApprovalName)
+{
+    /// <summary>Who made a packaged app, or empty if Windows does not tell; null for all other programs.</summary>
+    public string? PackagePublisher { get; init; }
+
+    /// <summary>Where a scheduled task is in the Task Scheduler, such as \Folder\Name; null for all other programs. A task has no approval key.</summary>
+    public string? TaskPath { get; init; }
+}
 
 /// <summary>
 /// Lists the programs that start with Windows and turns them on or off the way Task Manager does: the entry itself stays,
-/// only a note under StartupApproved changes. Store apps keep their switch elsewhere and are not covered.
+/// only a note under StartupApproved changes. Packaged apps, such as those from the Store, have a number of their own instead,
+/// and scheduled tasks a switch in the Task Scheduler; see <see cref="StartupTasks"/>.
 /// </summary>
 internal static class StartupApps
 {
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunKey32 = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
     private const string Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
+    private const string PackagedApps = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
+
+    /// <summary>What Windows stores for a packaged app, the numbers of StartupTaskState. A policy uses 3 and 4.</summary>
+    private const int Off = 0, OffByUser = 1, On = 2;
 
     public static IReadOnlyList<StartupApp> List() => List(
         new SystemRegistry(),
         SignedInUser.StartupFolder(),
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup));
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
+        AppPackages.FindByFamily,
+        StartupTasks.List());
 
-    internal static IReadOnlyList<StartupApp> List(IRegistry registry, string userFolder, string commonFolder) =>
+    /// <param name="findPackage">Name and publisher of the packaged app with this family name, or null if it is not installed.</param>
+    internal static IReadOnlyList<StartupApp> List(
+        IRegistry registry, string userFolder, string commonFolder, Func<string, (string Name, string Publisher)?> findPackage,
+        IEnumerable<StartupApp> tasks) =>
         FromKey(registry, RegistryHive.CurrentUser, RunKey, "Run")
             .Concat(FromKey(registry, RegistryHive.LocalMachine, RunKey, "Run"))
             .Concat(FromKey(registry, RegistryHive.LocalMachine, RunKey32, "Run32"))
             .Concat(FromFolder(registry, RegistryHive.CurrentUser, userFolder))
             .Concat(FromFolder(registry, RegistryHive.LocalMachine, commonFolder))
+            .Concat(FromPackages(registry, findPackage))
+            .Concat(tasks)
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
-    public static void SetEnabled(StartupApp app, bool enabled) => SetEnabled(new SystemRegistry(), app, enabled);
+    /// <summary>The program that the user's own Run key lists under this name, or null.</summary>
+    internal static StartupApp? FindInUserRun(IRegistry registry, string name) =>
+        FromKey(registry, RegistryHive.CurrentUser, RunKey, "Run").FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    public static void SetEnabled(StartupApp app, bool enabled)
+    {
+        if (app.TaskPath is { } task)
+        {
+            StartupTasks.SetEnabled(task, enabled);
+        }
+        else
+        {
+            SetEnabled(new SystemRegistry(), app, enabled);
+        }
+    }
 
     /// <summary>Writes 12 bytes: the state, and for a program that is off also the time it was turned off.</summary>
     internal static void SetEnabled(IRegistry registry, StartupApp app, bool enabled)
     {
+        if (app.PackagePublisher is not null)
+        {
+            // Off by the user and not just off, because then the app cannot turn itself on again.
+            registry.WriteValue(app.Hive, app.ApprovalKey, app.ApprovalName, enabled ? On : OffByUser);
+            return;
+        }
+
         var data = new byte[12];
         data[0] = (byte)(enabled ? 2 : 3);
         if (!enabled)
@@ -48,7 +88,13 @@ internal static class StartupApps
     }
 
     /// <summary>Who made the program, or a hint that it is gone; null if there is nothing to say.</summary>
-    public static string? Describe(StartupApp app) => Describe(app.Command);
+    public static string? Describe(StartupApp app) => app.PackagePublisher switch
+    {
+        null when app.TaskPath is not null => $"Scheduled task - {Describe(app.Command) ?? app.Command}",
+        null => Describe(app.Command),
+        "" => "Store app",
+        var publisher => $"Store app - {publisher}",
+    };
 
     internal static string? Describe(string command)
     {
@@ -122,6 +168,47 @@ internal static class StartupApps
             {
                 yield return Create(registry, Path.GetFileNameWithoutExtension(file.Name), file.FullName, hive, "StartupFolder", file.Name);
             }
+        }
+    }
+
+    /// <summary>Each app has a key with its family name, and below it one for everything it can start at sign-in.</summary>
+    private static IEnumerable<StartupApp> FromPackages(
+        IRegistry registry, Func<string, (string Name, string Publisher)?> findPackage)
+    {
+        const RegistryHive hive = RegistryHive.CurrentUser;
+        foreach (var family in registry.SubKeyNames(hive, PackagedApps))
+        {
+            var tasks = PackageTasks(registry, hive, family);
+            // The keys can outlive the app. Asked last, because Windows takes a while to answer.
+            if (tasks.Count == 0 || findPackage(family) is not { } package)
+            {
+                continue;
+            }
+            foreach (var (id, state) in tasks)
+            {
+                yield return new StartupApp(
+                    tasks.Count == 1 ? package.Name : $"{package.Name} ({id})", $@"{family}\{id}", state is On,
+                    hive, $@"{PackagedApps}\{family}\{id}", "State")
+                {
+                    PackagePublisher = package.Publisher,
+                };
+            }
+        }
+    }
+
+    private static List<(string Id, object? State)> PackageTasks(IRegistry registry, RegistryHive hive, string family)
+    {
+        try
+        {
+            // Other keys below the app have no such number. What a policy decides cannot be changed here, so it is left out.
+            return registry.SubKeyNames(hive, $@"{PackagedApps}\{family}")
+                .Select(id => (Id: id, State: registry.ReadValue(hive, $@"{PackagedApps}\{family}\{id}", "State")))
+                .Where(t => t.State is Off or OffByUser or On)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return []; // one app that cannot be read should not hide all the others
         }
     }
 

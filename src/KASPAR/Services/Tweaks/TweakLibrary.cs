@@ -18,6 +18,9 @@ internal static class TweakLibrary
     private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private const string MouseKey = @"Control Panel\Mouse";
     private const string DesktopKey = @"Control Panel\Desktop";
+    private const string SystemPolicies = @"Software\Policies\Microsoft\Windows\System";
+    private const string InputPersonalization = @"Software\Microsoft\InputPersonalization";
+    private const string PaintPolicies = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint";
     private const string ClassicMenuClsid = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 
     public static readonly RegistryTweak AdvertisementId = new(
@@ -27,8 +30,10 @@ internal static class TweakLibrary
         RegValue.Dword(HKCU, ContentDeliveryManager, "SubscribedContent-353694Enabled", 0, 1),
         RegValue.Dword(HKLM, @"Software\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 0, null)); // a policy: absent by default
 
+    /// <summary>The first value is the switch of Windows 10; the one of Windows 11 is called recommendations for tips and new apps.</summary>
     public static readonly RegistryTweak StartAds = new(
-        RegValue.Dword(HKCU, ContentDeliveryManager, "SystemPaneSuggestionsEnabled", 0, 1));
+        RegValue.Dword(HKCU, ContentDeliveryManager, "SystemPaneSuggestionsEnabled", 0, 1),
+        RegValue.Dword(HKCU, ExplorerAdvanced, "Start_IrisRecommendations", 0, null));
 
     public static readonly RegistryTweak DynamicSearch = new(
         RegValue.Dword(HKCU, @"Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 0, 1));
@@ -59,6 +64,35 @@ internal static class TweakLibrary
         RegValue.Dword(HKCU, @"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, null),
         RegValue.Dword(HKCU, ContentDeliveryManager, "SubscribedContent-338389Enabled", 0, 1));
 
+    /// <summary>File Explorer calls them sync provider notifications. OneDrive shows its offers there.</summary>
+    public static readonly RegistryTweak ExplorerAds = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "ShowSyncProviderNotifications", 0, null)) { Notify = RefreshExplorer };
+
+    /// <summary>The policy "Do not show feedback notifications".</summary>
+    public static readonly RegistryTweak FeedbackRequests = new(
+        RegValue.Dword(HKLM, @"Software\Policies\Microsoft\Windows\DataCollection", "DoNotShowFeedbackNotifications", 1, null));
+
+    public static readonly RegistryTweak ActivityHistory = new(
+        RegValue.Dword(HKLM, SystemPolicies, "EnableActivityFeed", 0, null),
+        RegValue.Dword(HKLM, SystemPolicies, "PublishUserActivities", 0, null),
+        RegValue.Dword(HKLM, SystemPolicies, "UploadUserActivities", 0, null));
+
+    public static readonly RegistryTweak LanguageList = new(
+        RegValue.Dword(HKCU, @"Control Panel\International\User Profile", "HttpAcceptLanguageOptOut", 1, null));
+
+    /// <summary>"Let Windows track app launches". Start needs it for its list of most used apps.</summary>
+    public static readonly RegistryTweak AppLaunchTracking = new(
+        RegValue.Dword(HKCU, ExplorerAdvanced, "Start_TrackProgs", 0, null));
+
+    /// <summary>The personal dictionary that Windows builds from what is typed and written by hand.</summary>
+    public static readonly RegistryTweak TypingHistory = new(
+        RegValue.Dword(HKCU, InputPersonalization, "RestrictImplicitTextCollection", 1, 0),
+        RegValue.Dword(HKCU, InputPersonalization, "RestrictImplicitInkCollection", 1, 0));
+
+    /// <summary>Voice typing sends the recording to Microsoft and does not work without it.</summary>
+    public static readonly RegistryTweak OnlineSpeech = new(
+        RegValue.Dword(HKCU, @"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy", "HasAccepted", 0, null));
+
     /// <summary>Without it Windows adds promoted apps to Start by itself, mostly on a new account.</summary>
     public static readonly RegistryTweak SuggestedApps = new(
         RegValue.Dword(HKCU, ContentDeliveryManager, "SilentInstalledAppsEnabled", 0, 1));
@@ -82,6 +116,23 @@ internal static class TweakLibrary
 
     public static readonly RegistryTweak RecallSnapshots = new(
         RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1, null));
+
+    public static readonly RegistryTweak ClickToDo = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableClickToDo", 1, null));
+
+    public static readonly RegistryTweak NotepadAi = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\WindowsNotepad", "DisableAIFeatures", 1, null));
+
+    /// <summary>Everything Paint has a policy for. Generative erase and removing the background have none.</summary>
+    public static readonly RegistryTweak PaintAi = new(
+        RegValue.Dword(HKLM, PaintPolicies, "DisableCocreator", 1, null),
+        RegValue.Dword(HKLM, PaintPolicies, "DisableGenerativeFill", 1, null),
+        RegValue.Dword(HKLM, PaintPolicies, "DisableImageCreator", 1, null));
+
+    /// <summary>1 is "do not download model"; the browser then also deletes the one it has. Both say that they are managed.</summary>
+    public static readonly RegistryTweak BrowserAiModel = new(
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Microsoft\Edge", "GenAILocalFoundationalModelSettings", 1, null),
+        RegValue.Dword(HKLM, @"SOFTWARE\Policies\Google\Chrome", "GenAILocalFoundationalModelSettings", 1, null));
 
     public static readonly RegistryTweak DarkMode = new(
         RegValue.Dword(HKCU, Personalize, "AppsUseLightTheme", 0, 1),
@@ -318,7 +369,7 @@ internal static class TweakLibrary
         var oldShell = ShellProcessId();
         // Without the session it would also close the desktop of other users who are signed in.
         using var self = Process.GetCurrentProcess();
-        using (var kill = Process.Start(new ProcessStartInfo("taskkill.exe", $"/f /im explorer.exe /fi \"SESSION eq {self.SessionId}\"")
+        using (var kill = Process.Start(new ProcessStartInfo(SystemCommand.PathOf("taskkill.exe"), $"/f /im explorer.exe /fi \"SESSION eq {self.SessionId}\"")
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -346,7 +397,8 @@ internal static class TweakLibrary
             // Started from here it would run as the other account, with that account's desktop and files.
             throw new NotVisibleYetException("Explorer did not come back by itself. Press Ctrl+Alt+Del, sign out and sign in again.");
         }
-        using var _ = Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+        using var _ = Process.Start(new ProcessStartInfo(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
     }
 
     /// <summary>The process that owns the desktop of this session, or 0 while there is none.</summary>

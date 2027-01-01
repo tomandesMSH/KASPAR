@@ -125,7 +125,9 @@ internal static class Repairs
     {
         if (SystemCommand.Run("net.exe", $"start {service}", Short) != 0)
         {
-            throw new InvalidOperationException($"The service {service} could not be started.");
+            throw new InvalidOperationException(WindowsServices.IsDisabled(service)
+                ? $"The service {service} is turned off. If KASPAR did that, turn it on in Background Services."
+                : $"The service {service} could not be started.");
         }
     }
 

@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Sockets;
 
 namespace KASPAR.Services.Tweaks;
@@ -30,6 +32,57 @@ internal static class DnsProbe
             }
         }
         return best;
+    }
+
+    /// <summary>True if one of the servers answers over HTTPS, at its own address and with a valid certificate.</summary>
+    public static async Task<bool> AnswersEncryptedAsync(string url, IEnumerable<string> servers)
+    {
+        var answers = await Task.WhenAll(servers.Select(s =>
+            AskEncryptedAsync(new Uri(url), new IPEndPoint(IPAddress.Parse(s), 443), TimeSpan.FromSeconds(5))));
+        return answers.Contains(true);
+    }
+
+    internal static async Task<bool> AskEncryptedAsync(Uri url, IPEndPoint server, TimeSpan timeout)
+    {
+        using var handler = new SocketsHttpHandler
+        {
+            // Windows asks the server directly too.
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            // Goes to this address, whatever the servers in use right now say about the name.
+            ConnectCallback = async (_, stop) =>
+            {
+                var socket = new Socket(server.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                try
+                {
+                    await socket.ConnectAsync(server, stop).ConfigureAwait(false);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
+        };
+        using var client = new HttpClient(handler) { Timeout = timeout, MaxResponseContentBufferSize = 65536 };
+        using var question = new ByteArrayContent(Question(0));
+        question.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = question,
+            Version = HttpVersion.Version20,
+            VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+        };
+        try
+        {
+            using var reply = await client.SendAsync(request).ConfigureAwait(false);
+            return reply.IsSuccessStatusCode && IsAnswer(await reply.Content.ReadAsByteArrayAsync().ConfigureAwait(false), 0);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+        {
+            return false;
+        }
     }
 
     /// <summary>How long the server takes to answer, or null if it does not.</summary>

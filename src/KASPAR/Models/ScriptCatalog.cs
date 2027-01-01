@@ -76,6 +76,83 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "explorerads",
+                    Name = "Remove File Explorer Ads",
+                    Description = "No offers for OneDrive and the like in File Explorer",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.ExplorerAds.Apply,
+                    Revert = TweakLibrary.ExplorerAds.Revert,
+                    Detect = TweakLibrary.ExplorerAds.GetState,
+                    RegistryValues = TweakLibrary.ExplorerAds,
+                },
+                new()
+                {
+                    Id = "feedback",
+                    Name = "No Feedback Requests",
+                    Description = "Windows no longer asks for your opinion",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.FeedbackRequests.Apply,
+                    Revert = TweakLibrary.FeedbackRequests.Revert,
+                    Detect = TweakLibrary.FeedbackRequests.GetState,
+                    RegistryValues = TweakLibrary.FeedbackRequests,
+                },
+                new()
+                {
+                    Id = "activityhistory",
+                    Name = "Disable Activity History",
+                    Description = "Windows no longer records what you open",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.ActivityHistory.Apply,
+                    Revert = TweakLibrary.ActivityHistory.Revert,
+                    Detect = TweakLibrary.ActivityHistory.GetState,
+                    RegistryValues = TweakLibrary.ActivityHistory,
+                },
+                new()
+                {
+                    Id = "languagelist",
+                    Name = "Hide Language List",
+                    Description = "Turns off the Windows setting that shows it to websites",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.LanguageList.Apply,
+                    Revert = TweakLibrary.LanguageList.Revert,
+                    Detect = TweakLibrary.LanguageList.GetState,
+                    RegistryValues = TweakLibrary.LanguageList,
+                },
+                new()
+                {
+                    Id = "apptracking",
+                    Name = "Don't Track App Launches",
+                    Description = "Also empties the most used apps in Start",
+                    Tag = ScriptTag.Moderate,
+                    Apply = TweakLibrary.AppLaunchTracking.Apply,
+                    Revert = TweakLibrary.AppLaunchTracking.Revert,
+                    Detect = TweakLibrary.AppLaunchTracking.GetState,
+                    RegistryValues = TweakLibrary.AppLaunchTracking,
+                },
+                new()
+                {
+                    Id = "typinghistory",
+                    Name = "No Typing Dictionary",
+                    Description = "Windows no longer learns from what you type or write",
+                    Tag = ScriptTag.Moderate,
+                    Apply = TweakLibrary.TypingHistory.Apply,
+                    Revert = TweakLibrary.TypingHistory.Revert,
+                    Detect = TweakLibrary.TypingHistory.GetState,
+                    RegistryValues = TweakLibrary.TypingHistory,
+                },
+                new()
+                {
+                    Id = "onlinespeech",
+                    Name = "Disable Online Speech",
+                    Description = "Your voice is not sent to Microsoft; no voice typing",
+                    Tag = ScriptTag.Moderate,
+                    Apply = TweakLibrary.OnlineSpeech.Apply,
+                    Revert = TweakLibrary.OnlineSpeech.Revert,
+                    Detect = TweakLibrary.OnlineSpeech.GetState,
+                    RegistryValues = TweakLibrary.OnlineSpeech,
+                },
+                new()
+                {
                     Id = "recall",
                     Name = "Disable Recall Snapshots",
                     Description = "Stops Recall from saving pictures of your screen",
@@ -86,6 +163,63 @@ public static class ScriptCatalog
                     RegistryValues = TweakLibrary.RecallSnapshots,
                     MinBuild = WindowsBuild.Windows11Version24H2,
                     NeedsRestart = true,
+                },
+                new()
+                {
+                    Id = "clicktodo",
+                    Name = "Disable Click to Do",
+                    Description = "Removes the AI actions for what is on your screen",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.ClickToDo.Apply,
+                    Revert = TweakLibrary.ClickToDo.Revert,
+                    Detect = TweakLibrary.ClickToDo.GetState,
+                    RegistryValues = TweakLibrary.ClickToDo,
+                    MinBuild = WindowsBuild.Windows11Version24H2,
+                    NeedsRestart = true,
+                },
+                new()
+                {
+                    Id = "notepadai",
+                    Name = "Remove AI from Notepad",
+                    Description = "Hides Copilot and its writing tools in Notepad",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.NotepadAi.Apply,
+                    Revert = TweakLibrary.NotepadAi.Revert,
+                    Detect = TweakLibrary.NotepadAi.GetState,
+                    RegistryValues = TweakLibrary.NotepadAi,
+                    MinBuild = WindowsBuild.Windows11Version22H2,
+                },
+                new()
+                {
+                    Id = "paintai",
+                    Name = "Remove AI from Paint",
+                    Description = "No Cocreator, Image Creator or generative fill",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.PaintAi.Apply,
+                    Revert = TweakLibrary.PaintAi.Revert,
+                    Detect = TweakLibrary.PaintAi.GetState,
+                    RegistryValues = TweakLibrary.PaintAi,
+                    MinBuild = WindowsBuild.Windows11Version22H2,
+                },
+                new()
+                {
+                    Id = "browserai",
+                    Name = "No AI Model in Browsers",
+                    Description = "Edge and Chrome no longer download a large AI model",
+                    Tag = ScriptTag.Safe,
+                    Apply = TweakLibrary.BrowserAiModel.Apply,
+                    Revert = TweakLibrary.BrowserAiModel.Revert,
+                    Detect = TweakLibrary.BrowserAiModel.GetState,
+                    RegistryValues = TweakLibrary.BrowserAiModel,
+                },
+                new()
+                {
+                    Id = "apppermissions",
+                    Name = "App Permissions",
+                    Description = "Who may use your camera, microphone and location",
+                    Tag = ScriptTag.Safe,
+                    Dialog = AppPermissionsDialog.ShowAsync,
+                    Interactive = true,
                 },
                 new()
                 {
@@ -111,6 +245,15 @@ public static class ScriptCatalog
                     Description = "Removes apps that came with Windows or from the Store",
                     Tag = ScriptTag.Moderate,
                     Dialog = UninstallAppsDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
+                    Id = "updateprograms",
+                    Name = "Update Programs",
+                    Description = "Finds new versions of your programs and installs them",
+                    Tag = ScriptTag.Safe,
+                    Dialog = UpdateProgramsDialog.ShowAsync,
                     Interactive = true,
                 },
                 new()
@@ -177,6 +320,15 @@ public static class ScriptCatalog
                     Revert = TweakLibrary.RestartNotice.Revert,
                     Detect = TweakLibrary.RestartNotice.GetState,
                     RegistryValues = TweakLibrary.RestartNotice,
+                },
+                new()
+                {
+                    Id = "windowsfeatures",
+                    Name = "Windows Features",
+                    Description = "Adds or removes parts such as WSL, Sandbox or old .NET",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = WindowsFeaturesDialog.ShowAsync,
+                    Interactive = true,
                 },
             },
         },
@@ -443,6 +595,15 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "sleepbattery",
+                    Name = "Sleep & Battery",
+                    Description = "Why the PC wakes up or stays awake, and battery wear",
+                    Tag = ScriptTag.Safe,
+                    Dialog = SleepBatteryDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "startupapps",
                     Name = "Startup Apps",
                     Description = "Choose which programs start with Windows",
@@ -452,11 +613,47 @@ public static class ScriptCatalog
                 },
                 new()
                 {
+                    Id = "services",
+                    Name = "Background Services",
+                    Description = "Turns off telemetry, Xbox, fax and others you do not use",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = BackgroundServicesDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
                     Id = "freeupspace",
                     Name = "Free Up Space",
                     Description = "Shows and deletes temporary files, old updates and more",
                     Tag = ScriptTag.Moderate,
                     Dialog = FreeUpSpaceDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
+                    Id = "spaceusage",
+                    Name = "What Uses My Space",
+                    Description = "Finds the folders and files that fill up your drive",
+                    Tag = ScriptTag.Safe,
+                    Dialog = SpaceUsageDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
+                    Id = "drives",
+                    Name = "Drives & BitLocker",
+                    Description = "Shows failing or worn drives and your recovery keys",
+                    Tag = ScriptTag.Safe,
+                    Dialog = DrivesDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
+                    Id = "crashes",
+                    Name = "Crash History",
+                    Description = "Why Windows or a program crashed, and what may help",
+                    Tag = ScriptTag.Safe,
+                    Dialog = CrashHistoryDialog.ShowAsync,
                     Interactive = true,
                 },
                 new()
@@ -514,6 +711,7 @@ public static class ScriptCatalog
                     Tag = ScriptTag.Safe,
                     Apply = MicrophoneVolume.Apply,
                     Revert = MicrophoneVolume.Revert,
+                    HasSavedChange = MicrophoneVolume.HasSaved,
                     DocsAnchor = "micvolume",
                 },
                 new()
@@ -584,6 +782,24 @@ public static class ScriptCatalog
                     Description = "Repairs printing, Windows Update, the network and more",
                     Tag = ScriptTag.Moderate,
                     Dialog = FixProblemsDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
+                    Id = "pcbackup",
+                    Name = "Back Up for Reinstall",
+                    Description = "Saves drivers, Wi-Fi networks and which programs you have",
+                    Tag = ScriptTag.Safe,
+                    Dialog = PcBackupDialog.ShowAsync,
+                    Interactive = true,
+                },
+                new()
+                {
+                    Id = "securitycheck",
+                    Name = "Security Check",
+                    Description = "Finds protection that is off and traces of viruses",
+                    Tag = ScriptTag.Moderate,
+                    Dialog = SecurityCheckDialog.ShowAsync,
                     Interactive = true,
                 },
             },

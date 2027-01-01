@@ -52,6 +52,11 @@ internal sealed class RegistryTweak(params RegValue[] values)
         Notify?.Invoke();
     }
 
+    /// <summary>Whether a value from before the tweak is still saved, so it was turned on by KASPAR and not reverted since.</summary>
+    public bool HasSaved(OriginalValueStore originals) => values.Any(v => originals.Find(v.Id) is not null);
+
+    internal IReadOnlyList<RegValue> Values => values;
+
     public IEnumerable<string> ValueNames => values.Select(v => v.Name);
 
     /// <summary>Explains what the tweak does to this PC, without changing anything.</summary>
@@ -174,7 +179,12 @@ internal sealed class RegistryTweak(params RegValue[] values)
     {
         foreach (var v in values)
         {
-            var target = originals.Find(v.Id) is { } saved ? saved.Value : v.RevertValue;
+            var saved = originals.Find(v.Id);
+            if (saved is null && !v.IsApplied(registry))
+            {
+                continue; // Not from this tweak: the user's own choice, or the default already.
+            }
+            var target = saved is not null ? saved.Value : v.RevertValue;
             if (target is null)
             {
                 registry.DeleteValue(v.Hive, v.Path, v.Name);

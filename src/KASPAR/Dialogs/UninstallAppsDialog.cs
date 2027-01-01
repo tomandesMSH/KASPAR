@@ -95,13 +95,24 @@ internal static class UninstallAppsDialog
         var choice = await dialog.ShowAsync();
         await loading;
         var apps = rows.Where(r => r.IsChosen).Select(r => r.App).ToList();
-        return choice == ContentDialogResult.Primary && await ConfirmAsync(xamlRoot, apps)
-            ? await RemoveAsync(xamlRoot, apps)
+        return choice == ContentDialogResult.Primary && await ConfirmAsync(xamlRoot, apps) is { } forEveryone
+            ? await RemoveAsync(xamlRoot, apps, forEveryone)
             : null;
     }
 
-    private static async Task<bool> ConfirmAsync(XamlRoot xamlRoot, List<AppPackage> apps)
+    /// <summary>Returns whether to remove the apps for every account, or null if the user cancels.</summary>
+    private static async Task<bool?> ConfirmAsync(XamlRoot xamlRoot, List<AppPackage> apps)
     {
+        var everyone = new CheckBox { Content = "Remove for all accounts on this PC" };
+        var affected = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7 };
+        void Describe() => affected.Text = everyone.IsChecked == true
+            ? "Everybody who uses this PC loses these apps with their settings and data, and new accounts no longer get them. "
+                + "Most apps can be installed again from the Microsoft Store, by each account for itself."
+            : $"Their settings and data are deleted too. This affects only the account {AppPackages.UserName}. "
+                + "Most apps can be installed again from the Microsoft Store.";
+        everyone.Checked += (_, _) => Describe();
+        everyone.Unchecked += (_, _) => Describe();
+        Describe();
         var content = new StackPanel
         {
             Width = 430,
@@ -113,13 +124,8 @@ internal static class UninstallAppsDialog
                     Content = new TextBlock { Text = string.Join("\n", apps.Select(a => a.Name)), TextWrapping = TextWrapping.Wrap },
                     MaxHeight = 200,
                 },
-                new TextBlock
-                {
-                    Text = $"Their settings and data are deleted too. This affects only the account {Environment.UserName}. "
-                        + "Most apps can be installed again from the Microsoft Store.",
-                    TextWrapping = TextWrapping.Wrap,
-                    Opacity = 0.7,
-                },
+                everyone,
+                affected,
             },
         };
         var dialog = new ContentDialog
@@ -131,10 +137,10 @@ internal static class UninstallAppsDialog
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? everyone.IsChecked == true : null;
     }
 
-    private static async Task<ScriptResult> RemoveAsync(XamlRoot xamlRoot, List<AppPackage> apps)
+    private static async Task<ScriptResult> RemoveAsync(XamlRoot xamlRoot, List<AppPackage> apps, bool forEveryone)
     {
         var progress = new RunProgressDialog(xamlRoot, "Uninstalling Apps...");
         var shown = progress.ShowAsync();
@@ -146,7 +152,7 @@ internal static class UninstallAppsDialog
             progress.AddLog($"Uninstalling: {app.Name}...", RunProgressDialog.LineStyle.Running);
             try
             {
-                await AppPackages.RemoveAsync(app);
+                await (forEveryone ? AppPackages.RemoveForEveryoneAsync(app) : AppPackages.RemoveAsync(app));
                 removed.Add(app.Name);
                 progress.AddLog($"  {app.Name} - uninstalled", RunProgressDialog.LineStyle.Ok);
             }
@@ -158,7 +164,7 @@ internal static class UninstallAppsDialog
             progress.SetProgress((i + 1) * 100 / apps.Count);
         }
 
-        var message = string.Join("; ", new[] { ("uninstalled", removed), ("could not uninstall", failed) }
+        var message = string.Join("; ", new[] { (forEveryone ? "uninstalled for all accounts" : "uninstalled", removed), ("could not uninstall", failed) }
             .Where(p => p.Item2.Count > 0)
             .Select(p => $"{p.Item1} {string.Join(", ", p.Item2)}"));
         progress.AddLog($"Done: {removed.Count} uninstalled, {failed.Count} failed.",

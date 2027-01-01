@@ -289,6 +289,13 @@
   /* Tweaks explorer */
   .explorer { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
   .list { display: grid; gap: 32px; }
+  .find {
+    width: 100%; height: 44px; padding: 0 12px; border-radius: 8px;
+    background: var(--card); border: 1px solid var(--line-strong); color: var(--text); font: inherit; font-size: 16px;
+  }
+  .find::placeholder { color: var(--text-3); opacity: 1; }
+  .none { margin: 0 0 0 12px; font-size: 15px; color: var(--text-2); }
+  .none:empty, .list [hidden] { display: none; }
   .group-name { font-size: 13px; font-weight: 400; color: var(--text-3); margin: 0 0 8px 12px; }
   .rows { display: grid; gap: 2px; }
   .row {
@@ -371,6 +378,7 @@
   @media (max-width: 1040px) {
     .why, .explorer { grid-template-columns: 1fr; }
     .detail { position: static; }
+    .rows .detail { margin: 8px 0 16px; }
     .steps { grid-template-columns: 1fr; }
     .facts { grid-template-columns: 1fr; gap: 24px; }
     .step { border-left: 0; border-top: 1px solid var(--line); }
@@ -601,11 +609,14 @@
   <section class="block" id="tweaks">
     <div class="wrap">
       <div class="section-head">
-        <h2>48 tweaks, nothing hidden</h2>
+        <h2>69 tweaks, nothing hidden</h2>
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
-        <div class="list" id="list"></div>
+        <div class="list" id="list">
+          <input class="find" id="find" type="search" placeholder="Search tweaks" aria-label="Search tweaks" autocomplete="off" spellcheck="false">
+          <p class="none" id="none" role="status"></p>
+        </div>
         <aside class="detail" id="detail" aria-live="polite"></aside>
       </div>
     </div>
@@ -697,8 +708,9 @@ const CATALOG = [
       r(HKCU, CDM, "SubscribedContent-353694Enabled", DW, "0", "1"),
       r(HKLM, "Software\\Policies\\Microsoft\\Windows\\DataCollection", "AllowTelemetry", DW, "0", "deleted") ] },
     { id: "startads", app: "Remove Start Menu Ads", appDesc: "Remove sponsored app suggestions in Start menu",
-      name: "Remove Start menu ads", desc: "Removes sponsored app suggestions from the Start menu.", tag: "Safe", docs: "startads", writes: [
-      r(HKCU, CDM, "SystemPaneSuggestionsEnabled", DW, "0", "1") ] },
+      name: "Remove Start menu ads", desc: "Removes sponsored app suggestions from the Start menu, and the recommended tips and new apps of Windows 11.", tag: "Safe", docs: "startads", writes: [
+      r(HKCU, CDM, "SystemPaneSuggestionsEnabled", DW, "0", "1"),
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_IrisRecommendations", DW, "0", "deleted") ] },
     { id: "disabledynsrch", app: "Disable Dynamic Search", appDesc: "Disables News/Articles in Start and Search",
       name: "Disable dynamic search", desc: "Takes news and articles out of Start and Search.", tag: "Safe", docs: "disabledynamicsearch", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", DW, "0", "1") ] },
@@ -710,15 +722,58 @@ const CATALOG = [
       name: "Disable setup reminders", desc: "Stops the tips and the “finish setting up your PC” screens that come back after updates.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", DW, "0", "deleted"),
       r(HKCU, CDM, "SubscribedContent-338389Enabled", DW, "0", "1") ] },
+    { id: "explorerads", app: "Remove File Explorer Ads", appDesc: "No offers for OneDrive and the like in File Explorer",
+      name: "Remove File Explorer ads", desc: "Hides the offers for OneDrive and other Microsoft services in File Explorer. Windows calls them sync provider notifications, so some messages about OneDrive itself go too.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowSyncProviderNotifications", DW, "0", "deleted") ] },
+    { id: "feedback", app: "No Feedback Requests", appDesc: "Windows no longer asks for your opinion",
+      name: "No feedback requests", desc: "Uses the Windows policy that stops the notifications asking for your feedback.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\DataCollection", "DoNotShowFeedbackNotifications", DW, "1", "deleted") ] },
+    { id: "activityhistory", app: "Disable Activity History", appDesc: "Windows no longer records what you open",
+      name: "Disable activity history", desc: "Uses the Windows policies that stop it from recording the apps, files and websites you open and from sending that to Microsoft.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\System", "EnableActivityFeed", DW, "0", "deleted"),
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\System", "PublishUserActivities", DW, "0", "deleted"),
+      r(HKLM, "Software\\Policies\\Microsoft\\Windows\\System", "UploadUserActivities", DW, "0", "deleted") ] },
+    { id: "languagelist", app: "Hide Language List", appDesc: "Turns off the Windows setting that shows it to websites",
+      name: "Hide language list", desc: "Turns off the Windows setting that lets websites read your list of languages. Some may open in another language. Browsers with a language setting of their own still send that one.", tag: "Safe", docs: null, writes: [
+      r(HKCU, "Control Panel\\International\\User Profile", "HttpAcceptLanguageOptOut", DW, "1", "deleted") ] },
+    { id: "apptracking", app: "Don't Track App Launches", appDesc: "Also empties the most used apps in Start",
+      name: "Don’t track app launches", desc: "Windows no longer keeps track of which apps you start. The list of most used apps in Start stays empty then.", tag: "Moderate", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_TrackProgs", DW, "0", "deleted") ] },
+    { id: "typinghistory", app: "No Typing Dictionary", appDesc: "Windows no longer learns from what you type or write",
+      name: "No typing dictionary", desc: "Windows no longer collects your words and handwriting for a personal dictionary. Suggestions while typing may get worse.", tag: "Moderate", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\InputPersonalization", "RestrictImplicitTextCollection", DW, "1", "0"),
+      r(HKCU, "Software\\Microsoft\\InputPersonalization", "RestrictImplicitInkCollection", DW, "1", "0") ] },
+    { id: "onlinespeech", app: "Disable Online Speech", appDesc: "Your voice is not sent to Microsoft; no voice typing",
+      name: "Disable online speech recognition", desc: "Stops Windows from sending your voice to Microsoft to turn it into text. Voice typing with Win+H does not work then.", tag: "Moderate", docs: null, writes: [
+      r(HKCU, "Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy", "HasAccepted", DW, "0", "deleted") ] },
     { id: "recall", app: "Disable Recall Snapshots", appDesc: "Stops Recall from saving pictures of your screen",
-      name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, writes: [
+      name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, needs: "Windows 11 24H2", writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", DW, "1", "deleted") ] },
+    { id: "clicktodo", app: "Disable Click to Do", appDesc: "Removes the AI actions for what is on your screen",
+      name: "Disable Click to Do", desc: "Uses the Windows policy that turns off Click to Do, which takes a picture of your screen and suggests AI actions for it. Needs a restart.", tag: "Safe", docs: null, needs: "Windows 11 24H2", writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableClickToDo", DW, "1", "deleted") ] },
+    { id: "notepadai", app: "Remove AI from Notepad", appDesc: "Hides Copilot and its writing tools in Notepad",
+      name: "Remove AI from Notepad", desc: "Uses Microsoft’s policy that turns off Copilot and its writing tools in Notepad.", tag: "Safe", docs: null, needs: "Windows 11 22H2", writes: [
+      r(HKLM, "SOFTWARE\\Policies\\WindowsNotepad", "DisableAIFeatures", DW, "1", "deleted") ] },
+    { id: "paintai", app: "Remove AI from Paint", appDesc: "No Cocreator, Image Creator or generative fill",
+      name: "Remove AI from Paint", desc: "Turns off Cocreator, Image Creator and generative fill in Paint. Generative erase and removing the background stay, because Windows has no policy for them.", tag: "Safe", docs: null, needs: "Windows 11 22H2", writes: [
+      r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableCocreator", DW, "1", "deleted"),
+      r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableGenerativeFill", DW, "1", "deleted"),
+      r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableImageCreator", DW, "1", "deleted") ] },
+    { id: "browserai", app: "No AI Model in Browsers", appDesc: "Edge and Chrome no longer download a large AI model",
+      name: "No AI model in browsers", desc: "Edge and Chrome no longer download an AI model of several gigabytes, and delete the one they have. Both will say that they are managed.", tag: "Safe", docs: null, writes: [
+      r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Edge", "GenAILocalFoundationalModelSettings", DW, "1", "deleted"),
+      r(HKLM, "SOFTWARE\\Policies\\Google\\Chrome", "GenAILocalFoundationalModelSettings", DW, "1", "deleted") ] },
+    { id: "apppermissions", app: "App Permissions", appDesc: "Who may use your camera, microphone and location", interactive: true,
+      name: "App permissions", desc: "Shows which apps may use your camera, microphone and location and when they last did, and turns each one on or off.", tag: "Safe", docs: null, note: "Writes Allow or Deny to CapabilityAccessManager\\ConsentStore for your account, like the privacy pages of Windows Settings. Windows has a single switch for all desktop programs together, so those are only listed." },
     { id: "localaccount", app: "Local Account Setup", appDesc: "Helps you create a local account", interactive: true,
       name: "Local account setup", desc: "Creates a local Windows account, no Microsoft account needed. Opens a dialog where you choose the name and password.", tag: "Moderate", docs: "localaccount", note: "Creates the account through netapi32, the same API behind net user. The password does not expire, like that of an account made in Settings." },
   ]},
   { app: "Apps & Updates", name: "Apps and updates", open: true, items: [
     { id: "uninstallapps", app: "Uninstall Apps", appDesc: "Removes apps that came with Windows or from the Store", interactive: true,
-      name: "Uninstall apps", desc: "Lists the apps that came with Windows or from the Microsoft Store and removes the ones you tick, several at once.", tag: "Moderate", docs: null, note: "Uses the same Windows function as Settings, for your account only. Settings and data of the app are deleted too. Apps that Windows or other programs need, such as the Store, are not listed." },
+      name: "Uninstall apps", desc: "Lists the apps that came with Windows or from the Microsoft Store and removes the ones you tick, several at once.", tag: "Moderate", docs: null, note: "Uses the same Windows function as Settings, for your account only or, if you tick it, for all accounts, so that new ones do not get the app either. Settings and data of the app are deleted too. Apps that Windows or other programs need, such as the Store, are not listed." },
+    { id: "updateprograms", app: "Update Programs", appDesc: "Finds new versions of your programs and installs them", interactive: true,
+      name: "Update programs", desc: "Lists your programs that have a newer version and updates the ones you leave ticked, one after another.", tag: "Safe", docs: null, note: "Uses winget, the package manager that comes with Windows 11 and current versions of Windows 10. It does not know every program. Some, such as Discord, update themselves and are not ticked at first. An open program may be closed for its update, so save your work first." },
     { id: "suggestedapps", app: "No Suggested App Installs", appDesc: "Stops Windows from installing promoted apps by itself",
       name: "No suggested app installs", desc: "Stops Windows from adding promoted apps to Start by itself. Apps that are already there stay.", tag: "Safe", docs: null, writes: [
       r(HKCU, CDM, "SilentInstalledAppsEnabled", DW, "0", "1") ] },
@@ -737,19 +792,21 @@ const CATALOG = [
     { id: "restartnotice", app: "Restart Notifications", appDesc: "Windows tells you when an update needs a restart",
       name: "Restart notifications", desc: "Windows shows a notification when an update needs a restart, so it does not come as a surprise.", tag: "Safe", docs: null, writes: [
       r(HKLM, "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "RestartNotificationsAllowed2", DW, "1", "deleted") ] },
+    { id: "windowsfeatures", app: "Windows Features", appDesc: "Adds or removes parts such as WSL, Sandbox or old .NET", interactive: true,
+      name: "Windows features", desc: "Turns optional parts of Windows on or off and says what each one is for: WSL, Windows Sandbox, Hyper-V, .NET Framework 3.5, Recall, SMB 1.0 and more.", tag: "Moderate", docs: null, note: "Uses DISM, which comes with Windows, and shows only what your edition has. Some parts are downloaded from Microsoft, and some changes need a restart. There is no Revert; open the tool again and flip the switch back." },
   ]},
   { app: "UI & Shell Tweaks", name: "UI and shell", open: true, items: [
     { id: "classicroclick", app: "Classic Right-Click Menu", appDesc: "Restores the full context menu (Win10)",
-      name: "Classic right-click menu", desc: "Brings back the full Windows 10 context menu, without “Show more options”. Explorer restarts to apply it.", tag: "Safe", docs: "rmenu", writes: [
+      name: "Classic right-click menu", desc: "Brings back the full Windows 10 context menu, without “Show more options”. Explorer restarts to apply it.", tag: "Safe", docs: "rmenu", needs: "Windows 11", writes: [
       r(HKCU, "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32", "(Default)", SZ, "\"\"", "key deleted") ] },
     { id: "detailedsd", app: "Detailed Shutdown", appDesc: "Shows you what's happening on shutdown",
       name: "Detailed shutdown", desc: "Shows what Windows is doing while it shuts down, signs out and starts up.", tag: "Safe", docs: "detailedshutdown", writes: [
       r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "VerboseStatus", DW, "1", "deleted") ] },
     { id: "endtask", app: "Enable End Task", appDesc: "Adds End Task option to taskbar",
-      name: "Enable End task", desc: "Adds End task to the taskbar right-click menu, so you can close a frozen app without Task Manager.", tag: "Safe", docs: "endtask", writes: [
+      name: "Enable End task", desc: "Adds End task to the taskbar right-click menu, so you can close a frozen app without Task Manager.", tag: "Safe", docs: "endtask", needs: "Windows 11 22H2", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "TaskbarEndTask", DW, "1", "deleted") ] },
     { id: "dropfileremove", app: "Remove Drop File prompt", appDesc: "Disable drag-and-drop window",
-      name: "Remove drop file prompt", desc: "Turns off the drag-and-drop share window that appears at the top of the screen.", tag: "Safe", docs: "dropfileremove", writes: [
+      name: "Remove drop file prompt", desc: "Turns off the drag-and-drop share window that appears at the top of the screen.", tag: "Safe", docs: "dropfileremove", needs: "Windows 11 22H2", writes: [
       r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledState", DW, "1", "deleted"),
       r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledStateOptions", DW, "0", "deleted") ] },
     { id: "stickykeys", app: "Disable Sticky Keys Shortcut", appDesc: "Stops the Shift x5 popup from enabling Sticky Keys",
@@ -763,7 +820,7 @@ const CATALOG = [
       name: "Disable transparency", desc: "Turns off the see-through effect of the taskbar, Start and windows.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency", DW, "0", "1") ] },
     { id: "alttab", app: "No Browser Tabs in Alt+Tab", appDesc: "Alt+Tab shows only windows, not Edge tabs",
-      name: "No browser tabs in Alt+Tab", desc: "Alt+Tab switches between windows only, without your recent Edge tabs.", tag: "Safe", docs: null, writes: [
+      name: "No browser tabs in Alt+Tab", desc: "Alt+Tab switches between windows only, without your recent Edge tabs.", tag: "Safe", docs: null, needs: "Windows 10 20H2", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "MultiTaskingAltTabFilter", DW, "3", "deleted") ] },
     { id: "fastermenus", app: "Faster Menus", appDesc: "Submenus open almost without a delay",
       name: "Faster menus", desc: "Submenus open after 0.1 seconds instead of 0.4.", tag: "Safe", docs: null, writes: [
@@ -783,13 +840,13 @@ const CATALOG = [
       name: "Open File Explorer to This PC", desc: "New File Explorer windows start with your drives instead of Home.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", DW, "1", "deleted") ] },
     { id: "taskbarleft", app: "Left-Aligned Taskbar", appDesc: "Moves the Start button to the left (Win11)",
-      name: "Left-aligned taskbar", desc: "Moves the Start button and the taskbar icons to the left on Windows 11.", tag: "Safe", docs: null, writes: [
+      name: "Left-aligned taskbar", desc: "Moves the Start button and the taskbar icons to the left on Windows 11.", tag: "Safe", docs: null, needs: "Windows 11", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "TaskbarAl", DW, "0", "deleted") ] },
     { id: "clockseconds", app: "Seconds in the Clock", appDesc: "Shows seconds in the taskbar clock",
       name: "Seconds in the clock", desc: "Shows seconds in the taskbar clock.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowSecondsInSystemClock", DW, "1", "deleted") ] },
     { id: "widgets", app: "Remove Widgets", appDesc: "Removes the Widgets board and its taskbar button",
-      name: "Remove Widgets", desc: "Uses the Windows policy that turns off the Widgets board and its taskbar button. Needs a restart.", tag: "Safe", docs: null, writes: [
+      name: "Remove Widgets", desc: "Uses the Windows policy that turns off the Widgets board and its taskbar button. Needs a restart.", tag: "Safe", docs: null, needs: "Windows 11", writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", DW, "0", "deleted") ] },
     { id: "taskbarsearch", app: "Hide Taskbar Search", appDesc: "Removes the search box; press Win+S to search",
       name: "Hide taskbar search", desc: "Removes the search box or icon from the taskbar. Win+S and typing in Start still search.", tag: "Safe", docs: null, writes: [
@@ -798,7 +855,7 @@ const CATALOG = [
       name: "Hide Task View button", desc: "Removes the Task View button from the taskbar. Win+Tab still opens it.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowTaskViewButton", DW, "0", "1") ] },
     { id: "compactview", app: "Compact File Lists", appDesc: "Less space between files in File Explorer (Win11)",
-      name: "Compact file lists", desc: "Puts files closer together in File Explorer on Windows 11, so more of them fit.", tag: "Safe", docs: null, writes: [
+      name: "Compact file lists", desc: "Puts files closer together in File Explorer on Windows 11, so more of them fit.", tag: "Safe", docs: null, needs: "Windows 11", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "UseCompactMode", DW, "1", "0") ] },
     { id: "contextmenu", app: "Right-Click Menu Items", appDesc: "Hides entries that programs added to the menu", interactive: true,
       name: "Right-click menu items", desc: "Lists what other programs added to the right-click menu of files, folders and the desktop, and hides or shows each one.", tag: "Safe", docs: null, note: "Nothing is deleted, so you can show an entry again at any time. Uses the Blocked list of Windows for your account, or LegacyDisable on a plain command. Entries of Windows itself and those for single file types are not listed." },
@@ -806,10 +863,20 @@ const CATALOG = [
   { app: "System & Performance", name: "System and performance", open: false, items: [
     { id: "powerplan", app: "Power Plan Manager", appDesc: "Switch to high-performance or battery saver anytime", interactive: true,
       name: "Power plan manager", desc: "Create, switch and delete power plans, like high performance or battery saver, or bring back one that Windows is missing.", tag: "Safe", docs: "powerplan", note: "Calls powrprof.dll directly to duplicate, rename, activate, delete or restore a scheme." },
+    { id: "sleepbattery", app: "Sleep & Battery", appDesc: "Why the PC wakes up or stays awake, and battery wear", interactive: true,
+      name: "Sleep and battery", desc: "Shows which program keeps the PC awake right now, what woke it in the last 30 days and how worn the battery is. Switches decide which devices and timers may wake it.", tag: "Safe", docs: null, note: "Nothing changes until you save, and every switch can be turned back. The switch for timers applies to the power plan in use. Many newer laptops sleep in a different way, and Windows does not record there what woke them." },
     { id: "startupapps", app: "Startup Apps", appDesc: "Choose which programs start with Windows", interactive: true,
-      name: "Startup apps", desc: "Lists the programs that start with Windows and turns each one on or off. Nothing is uninstalled.", tag: "Safe", docs: null, note: "Uses the same switch as Task Manager, under Explorer\\StartupApproved. The startup entry itself stays, so you can turn it on again at any time." },
+      name: "Startup apps", desc: "Lists the programs, Store apps and scheduled tasks that start with Windows and turns each one on or off. Nothing is uninstalled.", tag: "Safe", docs: null, note: "Uses the same switch as Task Manager: under Explorer\\StartupApproved, the State value of a Store app, or the switch of the task in the Task Scheduler. Apps set by a policy and the tasks of Windows itself are not listed. The startup entry itself stays, so you can turn it on again at any time." },
+    { id: "services", app: "Background Services", appDesc: "Turns off telemetry, Xbox, fax and others you do not use", interactive: true,
+      name: "Background services", desc: "Turns off services of Windows that not everybody needs and says what you lose with each one: telemetry, error reporting, location, Xbox, fax, Remote Registry, the search index and more.", tag: "Moderate", docs: null, note: "Shows only well-known services that your Windows has. There is no Revert; open the tool again and flip the switch back, and the service starts the way it did before. A big Windows update can turn some of them on again." },
     { id: "freeupspace", app: "Free Up Space", appDesc: "Shows and deletes temporary files, old updates and more", interactive: true,
-      name: "Free up space", desc: "Shows how much space temporary files, old update downloads, crash reports and the Recycle Bin take, and deletes what you tick.", tag: "Moderate", docs: null, note: "Deletes temporary files older than a day and update downloads older than a week. Files in use are skipped and links are not followed. Deleted files cannot be restored." },
+      name: "Free up space", desc: "Shows how much space temporary files, old update downloads, browser and graphics caches, crash reports and the Recycle Bin take, and deletes what you tick.", tag: "Moderate", docs: null, note: "Deletes temporary files older than a day and update downloads older than a week. Of browsers only the cache is deleted, not cookies, passwords or history. Files in use are skipped and links are not followed. Deleted files cannot be restored." },
+    { id: "spaceusage", app: "What Uses My Space", appDesc: "Finds the folders and files that fill up your drive", interactive: true,
+      name: "What uses my space", desc: "Adds up every folder of a drive and lists the largest folders and files, with a line about well-known ones such as hiberfil.sys, WinSxS or the virtual drives of WSL and Docker.", tag: "Safe", docs: null, note: "Only reads names and sizes and changes nothing. Looking at a full drive can take some minutes. Files that are only in OneDrive do not count, because they take no space here. The Windows folder looks larger than it is, because Windows lists many files twice." },
+    { id: "drives", app: "Drives & BitLocker", appDesc: "Shows failing or worn drives and your recovery keys", interactive: true,
+      name: "Drives and BitLocker", desc: "Shows whether a drive is about to fail, how worn and warm it is, and which drives Windows has encrypted, with the recovery keys to copy.", tag: "Safe", docs: null, note: "Only reads and changes nothing. Newer PCs often encrypt their drives without asking, and without the recovery key all files can be lost. Keep the key outside of the PC. Back Up for Reinstall can save it too. Not every drive tells its temperature and wear." },
+    { id: "crashes", app: "Crash History", appDesc: "Why Windows or a program crashed, and what may help", interactive: true,
+      name: "Crash history", desc: "Lists the blue screens, sudden power losses, hardware errors and program crashes of the last 30 days, and says what each one usually comes from and what may help.", tag: "Safe", docs: null, note: "Only reads the event log of Windows and changes nothing. The causes are the usual ones for each kind of crash, not a look into the crash itself. The report to copy has no folders in it, because they often contain your name." },
     { id: "devsetupregion", app: "Device Setup Region", appDesc: "Bypass region-locked Windows features", interactive: true,
       name: "Device setup region", desc: "Changes your region to reach features Windows only ships in some countries. Opens a dialog where you pick the country, and can go back to your own later.", tag: "Moderate", docs: "devicesetupregion", writes: [
       r(HKCU, "Control Panel\\International\\Geo", "Name, Nation", SZ, "your country", "-"),
@@ -826,7 +893,7 @@ const CATALOG = [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}", SZ, "\"\"", "deleted"),
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "{241F3F77-3B9E-4C64-8E2E-1A7C62C2F1AE}", SZ, "\"\"", "deleted") ] },
     { id: "micvolume", app: "Max Microphone Volume", appDesc: "Sets your microphone volume to 100% and unmutes it",
-      name: "Max microphone volume", desc: "Sets your default microphone, and the one for calls, to 100% and unmutes them.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, or sets it to 0% if KASPAR does not know it." },
+      name: "Max microphone volume", desc: "Sets your default microphone, and the one for calls, to 100% and unmutes them.", tag: "Safe", docs: "micvolume", note: "Uses the Windows audio API, not the registry. Revert puts back your earlier volume, and changes nothing if KASPAR does not know it." },
     { id: "gamerecording", app: "Disable Game Recording", appDesc: "Stops Game Bar from recording in the background",
       name: "Disable game recording", desc: "Stops Xbox Game Bar from capturing games, also in the background.", tag: "Safe", docs: null, writes: [
       r(HKCU, "System\\GameConfigStore", "GameDVR_Enabled", DW, "0", "1"),
@@ -845,9 +912,13 @@ const CATALOG = [
   ]},
   { app: "Network & Repair", name: "Network and repair", open: false, items: [
     { id: "dnsservers", app: "DNS Servers", appDesc: "Faster lookups, or blocks ads and malware everywhere", interactive: true,
-      name: "DNS servers", desc: "Switches your connected networks to Cloudflare, Quad9, AdGuard or Google, for IPv4 and IPv6, and back to automatic. Can compare how fast they answer.", tag: "Moderate", docs: null, note: "Uses the Windows function SetInterfaceDnsSettings. If the provider does not answer on your network, nothing is changed. Servers you had set yourself are remembered and can be put back." },
+      name: "DNS servers", desc: "Switches your connected networks to Cloudflare, Quad9, AdGuard or Google, for IPv4 and IPv6, to servers of your own such as a Pi-hole, and back to automatic. Can encrypt the lookups on Windows 11 and compare how fast the providers answer.", tag: "Moderate", docs: null, note: "Uses the Windows function SetInterfaceDnsSettings, and the DnsClient commands of PowerShell for DNS over HTTPS. Where a network blocks encrypted lookups, Windows asks without encryption. If the provider does not answer on your network, nothing is changed. Servers you had set yourself are remembered and can be put back." },
     { id: "fixproblems", app: "Fix Problems", appDesc: "Repairs printing, Windows Update, the network and more", interactive: true,
       name: "Fix problems", desc: "Repairs what you tick: a stuck print queue, failing updates, a frozen taskbar, network trouble, a wrong clock or damaged Windows files.", tag: "Moderate", docs: null, note: "Uses only tools that come with Windows, such as DISM, SFC and netsh. There is no Revert. Deletes waiting print jobs or the list of past updates, but only for the problem you tick." },
+    { id: "pcbackup", app: "Back Up for Reinstall", appDesc: "Saves drivers, Wi-Fi networks and which programs you have", interactive: true,
+      name: "Back up for reinstall", desc: "Before you install Windows again: saves your drivers, a list of your programs, your KASPAR tweaks and, if you want, your Wi-Fi networks and BitLocker recovery keys. Puts drivers and Wi-Fi back afterwards and can install your programs again.", tag: "Safe", docs: null, note: "Uses pnputil, netsh and winget, which come with Windows. Only programs that winget knows can be installed again, in their newest version. Your own files are not part of the backup. Wi-Fi passwords and recovery keys are saved as readable text, so they are not ticked from the start." },
+    { id: "securitycheck", app: "Security Check", appDesc: "Finds protection that is off and traces of viruses", interactive: true,
+      name: "Security check", desc: "Shows whether the virus protection, firewall, administrator prompt and Secure Boot are on, and finds what viruses leave behind: files that are not checked, a replaced desktop or program, a blocked Task Manager, a proxy and redirected websites. Also warns about Remote Desktop and a sign-in password saved as readable text.", tag: "Moderate", docs: null, note: "Nothing changes until you save. Switches only make the PC safer and have no Revert: an exclusion, a replaced program or a proxy script you still need has to be added again by hand, and lines of the hosts file are kept as comments. It does not replace a virus scan." },
   ]},
 ];
 
@@ -895,7 +966,7 @@ $("d-body").addEventListener("click", e => {
   selected.has(id) ? selected.delete(id) : selected.add(id);
   syncDemo();
 });
-$("d-all").addEventListener("click", () => { allItems.forEach(i => selected.add(i.id)); syncDemo(); });
+$("d-all").addEventListener("click", () => { allItems.filter(i => !i.interactive).forEach(i => selected.add(i.id)); syncDemo(); });
 $("d-none").addEventListener("click", () => { selected.clear(); syncDemo(); });
 
 function syncDemo() {
@@ -1061,24 +1132,49 @@ CATALOG.forEach(cat => {
     b.setAttribute("role", "option");
     const mod = it.tag === "Moderate";
     b.innerHTML = `<span class="row-name">${esc(it.name)}</span><span class="row-tag"><span class="dot${mod ? " mod" : ""}"></span>${it.tag}</span>`;
-    b.addEventListener("click", () => select(rows.findIndex(x => x.b === b)));
+    b.addEventListener("click", () => pick(rows.findIndex(x => x.b === b)));
     g.querySelector(".rows").appendChild(b);
-    rows.push({ b, it, cat });
+    const text = [cat.name, cat.app, it.name, it.app, it.desc, it.appDesc, ...(it.writes || []).map(w => w.name)].join(" ").toLowerCase();
+    rows.push({ b, it, cat, g, text });
   });
   $("list").appendChild(g);
 });
 $("list").addEventListener("keydown", e => {
-  const i = rows.findIndex(x => x.b === document.activeElement);
+  const shown = rows.filter(x => !x.b.hidden);
+  const i = shown.findIndex(x => x.b === document.activeElement);
   if (i < 0) return;
   const next = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : -2;
   if (next < -1) return;
   e.preventDefault();
-  const j = Math.max(0, Math.min(rows.length - 1, next));
-  rows[j].b.focus(); select(j);
+  const row = shown[Math.max(0, Math.min(shown.length - 1, next))];
+  row.b.focus(); pick(rows.indexOf(row));
+});
+
+/* One column has no room next to the list, so the details open below the tweak instead of below all of them. */
+const oneColumn = matchMedia("(max-width: 1040px)");
+let current = 0;
+function placeDetail() {
+  const detail = $("detail"), row = rows[current];
+  if (oneColumn.matches && !row.b.hidden) row.b.after(detail);
+  else $("list").after(detail);
+}
+oneColumn.addEventListener("change", placeDetail);
+
+/* Like the search of the app: every word has to be somewhere in the tweak, in any order. */
+$("find").addEventListener("input", () => {
+  const words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean);
+  rows.forEach(x => { x.b.hidden = !words.every(w => x.text.includes(w)); });
+  rows.forEach(x => { x.g.hidden = !rows.some(y => y.g === x.g && !y.b.hidden); });
+  const first = rows.findIndex(x => !x.b.hidden);
+  $("none").textContent = first < 0 ? "No tweak matches your search." : "";
+  $("detail").hidden = first < 0;
+  if (first >= 0 && rows[current].b.hidden) select(first);
+  else placeDetail();
 });
 
 function select(i) {
   const { it, cat } = rows[i];
+  current = i;
   rows.forEach((x, k) => { x.b.setAttribute("aria-selected", k === i); x.b.tabIndex = k === i ? 0 : -1; });
   const body = it.writes
     ? it.writes.map(w => `<div class="w-entry"><div class="path"><span class="hive">${w.hive}</span>\\${esc(w.path)}</div><div class="val"><span class="k">${esc(w.name)}</span><span class="t">${w.type}</span><span><span class="set">${esc(w.set)}</span> <span class="rev">· default ${esc(w.rev)}</span></span></div></div>`).join("")
@@ -1096,9 +1192,18 @@ function select(i) {
       <div class="term-body">${body}${note}</div>
     </div>
     <div class="detail-foot">
-      <span class="row-tag"><span class="dot${it.tag === "Moderate" ? " mod" : ""}"></span>${it.tag}</span>
+      <span class="row-tag"><span class="dot${it.tag === "Moderate" ? " mod" : ""}"></span>${it.tag}</span>${it.needs ? `
+      <span>Needs ${esc(it.needs)}</span>` : ""}
       <a href="${DOCS}${it.docs ? "#" + it.docs : ""}">Read in docs${icon("arrow-up-right", "ico")}</a>
     </div>`;
+  placeDetail();
+}
+/* Details that close above the tweak must not push it away, and those that open below it have to be seen. */
+function pick(i) {
+  const top = () => rows[i].b.getBoundingClientRect().top, before = top();
+  select(i);
+  scrollBy({ top: top() - before, behavior: "instant" });
+  if (oneColumn.matches) scrollBy({ top: Math.max(0, Math.min($("detail").getBoundingClientRect().bottom + 16 - innerHeight, top() - 96)) });
 }
 select(rows.findIndex(x => x.it.id === "startads"));
 

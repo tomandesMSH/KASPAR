@@ -3,9 +3,9 @@ name: Build and test
 on:
   push:
     branches: [main]
-    paths: ["src/**", "tests/**", "scripts/**", ".github/workflows/build.yml"]
+    paths: ["src/**", "tests/**", "scripts/**", "web/**", ".github/workflows/build.yml"]
   pull_request:
-    paths: ["src/**", "tests/**", "scripts/**", ".github/workflows/build.yml"]
+    paths: ["src/**", "tests/**", "scripts/**", "web/**", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Test
-        run: dotnet test tests/KASPAR.Tests --logger "console;verbosity=normal"
+        # A test that hangs is stopped and named. Without this the job runs into its time limit and leaves no log.
+        run: dotnet test tests/KASPAR.Tests --logger "console;verbosity=normal" --blame-hang-timeout 8m --blame-hang-dump-type none
         env:
           # The machine is thrown away afterwards, so the tests may apply the real tweaks to it.
           KASPAR_SYSTEM_TESTS: 1
@@ -55,3 +56,11 @@ jobs:
           name: KASPAR-win-x64
           path: publish
           retention-days: 14
+
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the website
+        run: CHROME=google-chrome tests/website-check.sh

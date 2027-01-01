@@ -15,7 +15,8 @@ internal static class StartupAppsDialog
         IReadOnlyList<StartupApp> apps;
         try
         {
-            apps = StartupApps.List();
+            // Asking Windows for the names of packaged apps can take a moment.
+            apps = await Task.Run(StartupApps.List);
         }
         catch (Exception ex)
         {
@@ -32,9 +33,9 @@ internal static class StartupAppsDialog
             content.Children.Add(Row(app.Name, StartupApps.Describe(app) ?? app.Command, app.Command, toggle));
         }
 
-        var storeApps = new HyperlinkButton { Content = "Apps from the Microsoft Store are in Windows Settings", Padding = new Thickness(0) };
-        storeApps.Click += (_, _) => DocsLauncher.OpenExternal("ms-settings:startupapps");
-        content.Children.Add(storeApps);
+        var settings = new HyperlinkButton { Content = "Open startup apps in Windows Settings", Padding = new Thickness(0) };
+        settings.Click += (_, _) => DocsLauncher.OpenExternal("ms-settings:startupapps");
+        content.Children.Add(settings);
 
         var dialog = new ContentDialog
         {
