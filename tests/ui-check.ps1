@@ -483,6 +483,26 @@ Wait-For 'the result of the timers' { Find-Named 'Sleep & Battery: turned off Ti
 if ((Get-WakeTimers) -ne 0) { throw 'The wake timers are not turned off.' }
 $awake.Kill()
 
+# A website that leads somewhere else, as a virus would do it.
+$hostsFile = 'C:\Windows\System32\drivers\etc\hosts'
+$redirect = '203.0.113.7 kaspar-check.example.com'
+[IO.File]::AppendAllText($hostsFile, "`r`n$redirect`r`n")
+$searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('security check')
+Click-Button 'Open Security Check'
+$toggle = $null
+$switch = Wait-For 'switch of the redirected website' {
+    Find-Named 'kaspar-check.example.com*' -AlsoOffscreen |
+        Where-Object { $_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref] $toggle) } | Select-Object -First 1
+} 120
+Save-Screenshot '39-security-check'
+$switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep -Seconds 1
+Click-Button 'Save'
+Click-Button 'Done - Close'
+Wait-For 'the result of the security check' { Find-Named 'Security Check: turned off kaspar-check.example.com' } | Out-Null
+$lines = [IO.File]::ReadAllLines($hostsFile)
+if ($lines -contains $redirect -or $lines -notcontains "# Turned off by KASPAR: $redirect") { throw 'The redirect is not turned off.' }
+
 $searchBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('seconds')
 $onBefore = [int] (Wait-For 'summary before the right-click menu' { $count = Get-OnCount; if ($count -ge 0) { "$count" } })
 RightClick-Text 'Seconds in the Clock'
