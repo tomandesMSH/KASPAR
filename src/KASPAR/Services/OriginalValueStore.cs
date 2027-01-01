@@ -41,12 +41,17 @@ internal sealed class OriginalValueStore(string path, Func<string?>? otherUser =
         }
     }
 
-    /// <summary>The ids of all remembered values of the PC that start with <paramref name="prefix"/>.</summary>
+    /// <summary>
+    /// The ids of all remembered values that start with <paramref name="prefix"/>: those of the PC, or those of the signed-in
+    /// user if the prefix is one for settings of a user.
+    /// </summary>
     public IReadOnlyList<string> Ids(string prefix)
     {
         lock (_lock)
         {
-            return Values.Keys.Where(id => id.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+            var key = Key(prefix);
+            return Values.Keys.Where(id => id.StartsWith(key, StringComparison.Ordinal))
+                .Select(id => id[(key.Length - prefix.Length)..]).ToList();
         }
     }
 
