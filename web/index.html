@@ -289,6 +289,13 @@
   /* Tweaks explorer */
   .explorer { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
   .list { display: grid; gap: 32px; }
+  .find {
+    width: 100%; height: 44px; padding: 0 12px; border-radius: 8px;
+    background: var(--card); border: 1px solid var(--line-strong); color: var(--text); font: inherit; font-size: 16px;
+  }
+  .find::placeholder { color: var(--text-3); opacity: 1; }
+  .none { margin: 0 0 0 12px; font-size: 15px; color: var(--text-2); }
+  .none:empty, .list [hidden] { display: none; }
   .group-name { font-size: 13px; font-weight: 400; color: var(--text-3); margin: 0 0 8px 12px; }
   .rows { display: grid; gap: 2px; }
   .row {
@@ -371,6 +378,7 @@
   @media (max-width: 1040px) {
     .why, .explorer { grid-template-columns: 1fr; }
     .detail { position: static; }
+    .rows .detail { margin: 8px 0 16px; }
     .steps { grid-template-columns: 1fr; }
     .facts { grid-template-columns: 1fr; gap: 24px; }
     .step { border-left: 0; border-top: 1px solid var(--line); }
@@ -605,7 +613,10 @@
         <p class="lede">Each one writes values Windows already reads. Pick a tweak to see exactly what it changes and what Revert puts back.</p>
       </div>
       <div class="explorer">
-        <div class="list" id="list"></div>
+        <div class="list" id="list">
+          <input class="find" id="find" type="search" placeholder="Search tweaks" aria-label="Search tweaks" autocomplete="off" spellcheck="false">
+          <p class="none" id="none" role="status"></p>
+        </div>
         <aside class="detail" id="detail" aria-live="polite"></aside>
       </div>
     </div>
@@ -736,16 +747,16 @@ const CATALOG = [
       name: "Disable online speech recognition", desc: "Stops Windows from sending your voice to Microsoft to turn it into text. Voice typing with Win+H does not work then.", tag: "Moderate", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy", "HasAccepted", DW, "0", "deleted") ] },
     { id: "recall", app: "Disable Recall Snapshots", appDesc: "Stops Recall from saving pictures of your screen",
-      name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, writes: [
+      name: "Disable Recall snapshots", desc: "Uses the Windows policy that stops Recall from saving pictures of your screen. Needs a restart.", tag: "Safe", docs: null, needs: "Windows 11 24H2", writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", DW, "1", "deleted") ] },
     { id: "clicktodo", app: "Disable Click to Do", appDesc: "Removes the AI actions for what is on your screen",
-      name: "Disable Click to Do", desc: "Uses the Windows policy that turns off Click to Do, which takes a picture of your screen and suggests AI actions for it. Needs a restart.", tag: "Safe", docs: null, writes: [
+      name: "Disable Click to Do", desc: "Uses the Windows policy that turns off Click to Do, which takes a picture of your screen and suggests AI actions for it. Needs a restart.", tag: "Safe", docs: null, needs: "Windows 11 24H2", writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableClickToDo", DW, "1", "deleted") ] },
     { id: "notepadai", app: "Remove AI from Notepad", appDesc: "Hides Copilot and its writing tools in Notepad",
-      name: "Remove AI from Notepad", desc: "Uses Microsoft’s policy that turns off Copilot and its writing tools in Notepad.", tag: "Safe", docs: null, writes: [
+      name: "Remove AI from Notepad", desc: "Uses Microsoft’s policy that turns off Copilot and its writing tools in Notepad.", tag: "Safe", docs: null, needs: "Windows 11 22H2", writes: [
       r(HKLM, "SOFTWARE\\Policies\\WindowsNotepad", "DisableAIFeatures", DW, "1", "deleted") ] },
     { id: "paintai", app: "Remove AI from Paint", appDesc: "No Cocreator, Image Creator or generative fill",
-      name: "Remove AI from Paint", desc: "Turns off Cocreator, Image Creator and generative fill in Paint. Generative erase and removing the background stay, because Windows has no policy for them.", tag: "Safe", docs: null, writes: [
+      name: "Remove AI from Paint", desc: "Turns off Cocreator, Image Creator and generative fill in Paint. Generative erase and removing the background stay, because Windows has no policy for them.", tag: "Safe", docs: null, needs: "Windows 11 22H2", writes: [
       r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableCocreator", DW, "1", "deleted"),
       r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableGenerativeFill", DW, "1", "deleted"),
       r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "DisableImageCreator", DW, "1", "deleted") ] },
@@ -786,16 +797,16 @@ const CATALOG = [
   ]},
   { app: "UI & Shell Tweaks", name: "UI and shell", open: true, items: [
     { id: "classicroclick", app: "Classic Right-Click Menu", appDesc: "Restores the full context menu (Win10)",
-      name: "Classic right-click menu", desc: "Brings back the full Windows 10 context menu, without “Show more options”. Explorer restarts to apply it.", tag: "Safe", docs: "rmenu", writes: [
+      name: "Classic right-click menu", desc: "Brings back the full Windows 10 context menu, without “Show more options”. Explorer restarts to apply it.", tag: "Safe", docs: "rmenu", needs: "Windows 11", writes: [
       r(HKCU, "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32", "(Default)", SZ, "\"\"", "key deleted") ] },
     { id: "detailedsd", app: "Detailed Shutdown", appDesc: "Shows you what's happening on shutdown",
       name: "Detailed shutdown", desc: "Shows what Windows is doing while it shuts down, signs out and starts up.", tag: "Safe", docs: "detailedshutdown", writes: [
       r(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "VerboseStatus", DW, "1", "deleted") ] },
     { id: "endtask", app: "Enable End Task", appDesc: "Adds End Task option to taskbar",
-      name: "Enable End task", desc: "Adds End task to the taskbar right-click menu, so you can close a frozen app without Task Manager.", tag: "Safe", docs: "endtask", writes: [
+      name: "Enable End task", desc: "Adds End task to the taskbar right-click menu, so you can close a frozen app without Task Manager.", tag: "Safe", docs: "endtask", needs: "Windows 11 22H2", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "TaskbarEndTask", DW, "1", "deleted") ] },
     { id: "dropfileremove", app: "Remove Drop File prompt", appDesc: "Disable drag-and-drop window",
-      name: "Remove drop file prompt", desc: "Turns off the drag-and-drop share window that appears at the top of the screen.", tag: "Safe", docs: "dropfileremove", writes: [
+      name: "Remove drop file prompt", desc: "Turns off the drag-and-drop share window that appears at the top of the screen.", tag: "Safe", docs: "dropfileremove", needs: "Windows 11 22H2", writes: [
       r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledState", DW, "1", "deleted"),
       r(HKLM, "SYSTEM\\CurrentControlSet\\Control\\FeatureManagement\\Overrides\\14\\3895955085", "EnabledStateOptions", DW, "0", "deleted") ] },
     { id: "stickykeys", app: "Disable Sticky Keys Shortcut", appDesc: "Stops the Shift x5 popup from enabling Sticky Keys",
@@ -809,7 +820,7 @@ const CATALOG = [
       name: "Disable transparency", desc: "Turns off the see-through effect of the taskbar, Start and windows.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency", DW, "0", "1") ] },
     { id: "alttab", app: "No Browser Tabs in Alt+Tab", appDesc: "Alt+Tab shows only windows, not Edge tabs",
-      name: "No browser tabs in Alt+Tab", desc: "Alt+Tab switches between windows only, without your recent Edge tabs.", tag: "Safe", docs: null, writes: [
+      name: "No browser tabs in Alt+Tab", desc: "Alt+Tab switches between windows only, without your recent Edge tabs.", tag: "Safe", docs: null, needs: "Windows 10 20H2", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "MultiTaskingAltTabFilter", DW, "3", "deleted") ] },
     { id: "fastermenus", app: "Faster Menus", appDesc: "Submenus open almost without a delay",
       name: "Faster menus", desc: "Submenus open after 0.1 seconds instead of 0.4.", tag: "Safe", docs: null, writes: [
@@ -829,13 +840,13 @@ const CATALOG = [
       name: "Open File Explorer to This PC", desc: "New File Explorer windows start with your drives instead of Home.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", DW, "1", "deleted") ] },
     { id: "taskbarleft", app: "Left-Aligned Taskbar", appDesc: "Moves the Start button to the left (Win11)",
-      name: "Left-aligned taskbar", desc: "Moves the Start button and the taskbar icons to the left on Windows 11.", tag: "Safe", docs: null, writes: [
+      name: "Left-aligned taskbar", desc: "Moves the Start button and the taskbar icons to the left on Windows 11.", tag: "Safe", docs: null, needs: "Windows 11", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "TaskbarAl", DW, "0", "deleted") ] },
     { id: "clockseconds", app: "Seconds in the Clock", appDesc: "Shows seconds in the taskbar clock",
       name: "Seconds in the clock", desc: "Shows seconds in the taskbar clock.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowSecondsInSystemClock", DW, "1", "deleted") ] },
     { id: "widgets", app: "Remove Widgets", appDesc: "Removes the Widgets board and its taskbar button",
-      name: "Remove Widgets", desc: "Uses the Windows policy that turns off the Widgets board and its taskbar button. Needs a restart.", tag: "Safe", docs: null, writes: [
+      name: "Remove Widgets", desc: "Uses the Windows policy that turns off the Widgets board and its taskbar button. Needs a restart.", tag: "Safe", docs: null, needs: "Windows 11", writes: [
       r(HKLM, "SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", DW, "0", "deleted") ] },
     { id: "taskbarsearch", app: "Hide Taskbar Search", appDesc: "Removes the search box; press Win+S to search",
       name: "Hide taskbar search", desc: "Removes the search box or icon from the taskbar. Win+S and typing in Start still search.", tag: "Safe", docs: null, writes: [
@@ -844,7 +855,7 @@ const CATALOG = [
       name: "Hide Task View button", desc: "Removes the Task View button from the taskbar. Win+Tab still opens it.", tag: "Safe", docs: null, writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowTaskViewButton", DW, "0", "1") ] },
     { id: "compactview", app: "Compact File Lists", appDesc: "Less space between files in File Explorer (Win11)",
-      name: "Compact file lists", desc: "Puts files closer together in File Explorer on Windows 11, so more of them fit.", tag: "Safe", docs: null, writes: [
+      name: "Compact file lists", desc: "Puts files closer together in File Explorer on Windows 11, so more of them fit.", tag: "Safe", docs: null, needs: "Windows 11", writes: [
       r(HKCU, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "UseCompactMode", DW, "1", "0") ] },
     { id: "contextmenu", app: "Right-Click Menu Items", appDesc: "Hides entries that programs added to the menu", interactive: true,
       name: "Right-click menu items", desc: "Lists what other programs added to the right-click menu of files, folders and the desktop, and hides or shows each one.", tag: "Safe", docs: null, note: "Nothing is deleted, so you can show an entry again at any time. Uses the Blocked list of Windows for your account, or LegacyDisable on a plain command. Entries of Windows itself and those for single file types are not listed." },
@@ -1121,24 +1132,49 @@ CATALOG.forEach(cat => {
     b.setAttribute("role", "option");
     const mod = it.tag === "Moderate";
     b.innerHTML = `<span class="row-name">${esc(it.name)}</span><span class="row-tag"><span class="dot${mod ? " mod" : ""}"></span>${it.tag}</span>`;
-    b.addEventListener("click", () => select(rows.findIndex(x => x.b === b)));
+    b.addEventListener("click", () => pick(rows.findIndex(x => x.b === b)));
     g.querySelector(".rows").appendChild(b);
-    rows.push({ b, it, cat });
+    const text = [cat.name, cat.app, it.name, it.app, it.desc, it.appDesc, ...(it.writes || []).map(w => w.name)].join(" ").toLowerCase();
+    rows.push({ b, it, cat, g, text });
   });
   $("list").appendChild(g);
 });
 $("list").addEventListener("keydown", e => {
-  const i = rows.findIndex(x => x.b === document.activeElement);
+  const shown = rows.filter(x => !x.b.hidden);
+  const i = shown.findIndex(x => x.b === document.activeElement);
   if (i < 0) return;
   const next = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : -2;
   if (next < -1) return;
   e.preventDefault();
-  const j = Math.max(0, Math.min(rows.length - 1, next));
-  rows[j].b.focus(); select(j);
+  const row = shown[Math.max(0, Math.min(shown.length - 1, next))];
+  row.b.focus(); pick(rows.indexOf(row));
+});
+
+/* One column has no room next to the list, so the details open below the tweak instead of below all of them. */
+const oneColumn = matchMedia("(max-width: 1040px)");
+let current = 0;
+function placeDetail() {
+  const detail = $("detail"), row = rows[current];
+  if (oneColumn.matches && !row.b.hidden) row.b.after(detail);
+  else $("list").after(detail);
+}
+oneColumn.addEventListener("change", placeDetail);
+
+/* Like the search of the app: every word has to be somewhere in the tweak, in any order. */
+$("find").addEventListener("input", () => {
+  const words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean);
+  rows.forEach(x => { x.b.hidden = !words.every(w => x.text.includes(w)); });
+  rows.forEach(x => { x.g.hidden = !rows.some(y => y.g === x.g && !y.b.hidden); });
+  const first = rows.findIndex(x => !x.b.hidden);
+  $("none").textContent = first < 0 ? "No tweak matches your search." : "";
+  $("detail").hidden = first < 0;
+  if (first >= 0 && rows[current].b.hidden) select(first);
+  else placeDetail();
 });
 
 function select(i) {
   const { it, cat } = rows[i];
+  current = i;
   rows.forEach((x, k) => { x.b.setAttribute("aria-selected", k === i); x.b.tabIndex = k === i ? 0 : -1; });
   const body = it.writes
     ? it.writes.map(w => `<div class="w-entry"><div class="path"><span class="hive">${w.hive}</span>\\${esc(w.path)}</div><div class="val"><span class="k">${esc(w.name)}</span><span class="t">${w.type}</span><span><span class="set">${esc(w.set)}</span> <span class="rev">· default ${esc(w.rev)}</span></span></div></div>`).join("")
@@ -1156,9 +1192,18 @@ function select(i) {
       <div class="term-body">${body}${note}</div>
     </div>
     <div class="detail-foot">
-      <span class="row-tag"><span class="dot${it.tag === "Moderate" ? " mod" : ""}"></span>${it.tag}</span>
+      <span class="row-tag"><span class="dot${it.tag === "Moderate" ? " mod" : ""}"></span>${it.tag}</span>${it.needs ? `
+      <span>Needs ${esc(it.needs)}</span>` : ""}
       <a href="${DOCS}${it.docs ? "#" + it.docs : ""}">Read in docs${icon("arrow-up-right", "ico")}</a>
     </div>`;
+  placeDetail();
+}
+/* Details that close above the tweak must not push it away, and those that open below it have to be seen. */
+function pick(i) {
+  const top = () => rows[i].b.getBoundingClientRect().top, before = top();
+  select(i);
+  scrollBy({ top: top() - before, behavior: "instant" });
+  if (oneColumn.matches) scrollBy({ top: Math.max(0, Math.min($("detail").getBoundingClientRect().bottom + 16 - innerHeight, top() - 96)) });
 }
 select(rows.findIndex(x => x.it.id === "startads"));
 
