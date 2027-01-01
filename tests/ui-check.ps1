@@ -926,6 +926,8 @@ Wait-For 'the tweak from before in the list' {
         Select-Object -First 1
 } | Out-Null
 Wait-For 'the service that was turned off in the list' { Find-Named 'Background Services: Printing *On' -AlsoOffscreen } | Out-Null
+Wait-For 'the startup program that was turned off in the list' { Find-Named "Startup Apps: $startupName *On" -AlsoOffscreen } | Out-Null
+Wait-For 'the camera that was turned off in the list' { Find-Named 'App Permissions: Camera for desktop programs *On' -AlsoOffscreen } | Out-Null
 Wait-For 'the button that undoes everything' { Find-Named 'Undo (*)' } | Out-Null
 Save-Screenshot '29-turn-off-all'
 (Wait-For 'cancel button of the list' $cancel).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -993,6 +995,14 @@ Run-Command "--apply `"$commandProfile`"" 0 | Out-Null
 $undone = Run-Command '--revert-all' 0
 if ($undone -notlike '*Detailed Shutdown: turned off*') { throw 'The command line did not turn everything off.' }
 if ($undone -notlike '*Background Services: Printing: put back*') { throw 'The command line did not put the print service back.' }
+foreach ($expected in "Startup Apps: $startupName", "Startup Apps: $taskName", 'App Permissions: Camera for desktop programs') {
+    if ($undone -notlike "*${expected}: put back*") { throw "The command line did not put this back: $expected" }
+}
+if ($undone -like "*Right-Click Menu Items: $menuName*") { throw 'A menu entry that is shown again does not have to be put back.' }
+if ((Get-ScheduledTask $taskName).State -eq 'Disabled') { throw 'The scheduled task is still turned off.' }
+$state = (Get-ItemProperty "$currentVersion\Explorer\StartupApproved\Run").$startupName
+if ($state[0] -ne 2) { throw "The startup program is still turned off: $state" }
+if ((Get-ItemProperty $cameraKeys['desktop programs']).Value -ne 'Allow') { throw 'The camera is still turned off for desktop programs.' }
 if ((Get-Service Spooler).StartType -ne $startBefore) { throw 'The print service does not start as before KASPAR.' }
 $list = Run-Command '--list' 0
 if ($list -notmatch '(?m)^Off +detailedsd ') { throw 'The tweak is still on.' }
