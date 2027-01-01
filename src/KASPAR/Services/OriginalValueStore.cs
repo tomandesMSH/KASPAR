@@ -88,6 +88,18 @@ internal sealed class OriginalValueStore(string path, Func<string?>? otherUser =
         }
     }
 
+    /// <summary>Puts back what was saved before a change that failed. The reason the change failed matters more than a file problem.</summary>
+    public void TrySave(IReadOnlyDictionary<string, SavedValue?> savedBefore)
+    {
+        try
+        {
+            Save(savedBefore);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
     /// <summary>Never throws for a file problem: a leftover entry is harmless, the next Apply replaces it.</summary>
     public void Remove(IEnumerable<string> ids)
     {

@@ -88,6 +88,25 @@ internal static class OptionalFeatures
         };
     }
 
+    /// <summary>Also remembers whether it was on before KASPAR.</summary>
+    /// <param name="set">What changes it: <see cref="Set(OptionalFeature, bool, Action{int})"/>.</param>
+    internal static bool Set(FeatureState state, bool on, OriginalValueStore originals, Func<OptionalFeature, bool, bool> set)
+    {
+        var needsRestart = false;
+        SwitchMemory.Change(originals, SavedPrefix + state.Feature.Id, state.Feature.Name, state.IsOn ? 1 : 0, on ? 1 : 0,
+            () => needsRestart = set(state.Feature, on));
+        return needsRestart;
+    }
+
+    private const string SavedPrefix = @"Feature\";
+
+    /// <summary>The features that KASPAR turned on or off and that still are.</summary>
+    /// <param name="list">Takes several seconds, so it is only asked if there is something to look for.</param>
+    internal static IReadOnlyList<FeatureState> Changed(OriginalValueStore originals, Func<IReadOnlyList<FeatureState>> list) =>
+        originals.Ids(SavedPrefix).Count == 0
+            ? []
+            : list().Where(f => originals.Find(SavedPrefix + f.Feature.Id)?.Number is { } before && before != (f.IsOn ? 1 : 0)).ToList();
+
     /// <summary>/All also turns on what the feature is part of; without it DISM refuses.</summary>
     internal static string Arguments(OptionalFeature feature, bool on) => on
         ? $"/Online /Enable-Feature /FeatureName:{feature.TurnOnId ?? feature.Id} /All /NoRestart"

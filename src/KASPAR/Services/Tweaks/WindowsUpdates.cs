@@ -25,8 +25,7 @@ internal static class WindowsUpdates
 
     /// <summary>When the pause ends, or null if updates are not paused at <paramref name="now"/>.</summary>
     public static DateTimeOffset? PausedUntil(IRegistryReader registry, DateTimeOffset now) =>
-        DateTimeOffset.TryParse(registry.ReadValue(RegistryHive.LocalMachine, SettingsPath, ExpiryName) as string,
-            CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var until) && until > now
+        ParseTime(registry.ReadValue(RegistryHive.LocalMachine, SettingsPath, ExpiryName) as string) is { } until && until > now
             ? until
             : null;
 
@@ -35,6 +34,63 @@ internal static class WindowsUpdates
 
     public static void Resume(IRegistry registry) =>
         Write(registry, [.. StartNames.Concat(EndNames).Select(n => (n, (object?)null))]);
+
+    private const string PauseBefore = @"UpdatePause\Before", PauseChosen = @"UpdatePause\Chosen";
+
+    /// <summary>Also remembers until when updates were paused before KASPAR.</summary>
+    public static void Pause(IRegistry registry, OriginalValueStore originals, DateTimeOffset now, DateTimeOffset until)
+    {
+        // A second pause must not replace what was there before the first one.
+        var before = PausedByKaspar(registry, originals, now) is { } pause ? pause.Before : PausedUntil(registry, now);
+        var savedBefore = new[] { PauseBefore, PauseChosen }.ToDictionary(id => id, originals.Find);
+        originals.Save(new Dictionary<string, SavedValue?>
+        {
+            [PauseBefore] = new(null, before is { } time ? Format(time) : ""),
+            [PauseChosen] = new(null, Format(until)),
+        });
+        try
+        {
+            Pause(registry, now, until);
+        }
+        catch (Exception)
+        {
+            originals.TrySave(savedBefore);
+            throw;
+        }
+    }
+
+    public static void Resume(IRegistry registry, OriginalValueStore originals)
+    {
+        Resume(registry);
+        originals.Remove([PauseBefore, PauseChosen]);
+    }
+
+    /// <summary>The pause KASPAR set, and the one from before it if that is not over yet. Null if the pause is over or was changed elsewhere.</summary>
+    internal static (DateTimeOffset Until, DateTimeOffset? Before)? PausedByKaspar(
+        IRegistryReader registry, OriginalValueStore originals, DateTimeOffset now) =>
+        originals.Find(PauseChosen)?.Text is { } chosen && PausedUntil(registry, now) is { } until && Format(until) == chosen
+            ? (until, ParseTime(originals.Find(PauseBefore)?.Text) is { } before && before > now ? before : null)
+            : null;
+
+    /// <summary>Goes back to the pause from before KASPAR, or to none.</summary>
+    internal static void UndoPause(IRegistry registry, OriginalValueStore originals, DateTimeOffset now)
+    {
+        if (PausedByKaspar(registry, originals, now) is { Before: { } before })
+        {
+            Pause(registry, now, before);
+            originals.Remove([PauseBefore, PauseChosen]);
+        }
+        else
+        {
+            Resume(registry, originals);
+        }
+    }
+
+    /// <summary>The day in the time zone of the PC, to show it to the user.</summary>
+    public static string DayOf(DateTimeOffset time) => time.ToLocalTime().ToString("d MMMM yyyy");
+
+    private static DateTimeOffset? ParseTime(string? text) =>
+        DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 
     private static string Format(DateTimeOffset time) =>
         time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);

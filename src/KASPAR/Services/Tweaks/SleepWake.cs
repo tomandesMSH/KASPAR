@@ -183,6 +183,20 @@ internal static partial class SleepWake
         }
     }
 
+    private const string SavedDevice = @"WakeDevice\", SavedTimers = @"WakeTimers\";
+
+    /// <summary>Also remembers how it was before KASPAR.</summary>
+    /// <param name="set">What changes it: <see cref="SetDevice(string, bool)"/>.</param>
+    internal static void SetDevice(WakeDevice device, bool canWake, OriginalValueStore originals, Action<string, bool> set) =>
+        SwitchMemory.Change(originals, SavedDevice + device.Name, device.Name, device.CanWake ? 1 : 0, canWake ? 1 : 0,
+            () => set(device.Name, canWake));
+
+    /// <summary>The devices that KASPAR turned on or off, that still are and that are still connected.</summary>
+    internal static IReadOnlyList<WakeDevice> ChangedDevices(OriginalValueStore originals, Func<IReadOnlyList<WakeDevice>> list) =>
+        originals.Ids(SavedDevice).Count == 0
+            ? []
+            : list().Where(d => originals.Find(SavedDevice + d.Name)?.Number is { } before && before != (d.CanWake ? 1 : 0)).ToList();
+
     // ─── Timers ─────────────────────────────────────────────────────────────
 
     private static Guid _sleepSettings = new("238c9fa8-0aad-41ed-83f4-97be242c8f20");
@@ -190,25 +204,51 @@ internal static partial class SleepWake
     private static Guid _balanced = new("381b4222-f694-41f0-9685-ff5bb260df2e");
 
     /// <summary>Those of the active power plan.</summary>
-    public static WakeTimers Timers()
+    public static WakeTimers Timers() => Timers(PowerPlanManager.GetActiveScheme());
+
+    internal static WakeTimers Timers(Guid plan)
     {
-        var plan = PowerPlanManager.GetActiveScheme();
         Check(PowerReadACValueIndex(IntPtr.Zero, ref plan, ref _sleepSettings, ref _wakeTimers, out var pluggedIn));
         Check(PowerReadDCValueIndex(IntPtr.Zero, ref plan, ref _sleepSettings, ref _wakeTimers, out var onBattery));
         return new WakeTimers(pluggedIn, onBattery);
     }
 
     /// <summary>Turning them on goes back to the defaults of Windows.</summary>
-    public static void SetTimers(bool on) => SetTimers(on ? DefaultTimers() : default);
+    public static void SetTimers(bool on) => SetTimers(
+        PowerPlanManager.GetActiveScheme(), on ? DefaultTimers() : default, OriginalValueStore.Default, Timers, SetTimers);
 
-    internal static void SetTimers(WakeTimers timers)
+    /// <summary>Also remembers how they were before KASPAR. Each power plan has its own.</summary>
+    internal static void SetTimers(
+        Guid plan, WakeTimers timers, OriginalValueStore originals, Func<Guid, WakeTimers> read, Action<Guid, WakeTimers> write) =>
+        SwitchMemory.Change(originals, SavedTimers + plan, "Timers", ToNumber(read(plan)), ToNumber(timers), () => write(plan, timers));
+
+    /// <summary>The power plans whose timers KASPAR changed and that still are, with how they were.</summary>
+    internal static IReadOnlyList<(PowerPlanInfo Plan, WakeTimers Before)> ChangedTimers(
+        OriginalValueStore originals, Func<IReadOnlyList<PowerPlanInfo>> plans, Func<Guid, WakeTimers> read)
     {
-        var plan = PowerPlanManager.GetActiveScheme();
+        var saved = SwitchMemory.Find(originals, SavedTimers);
+        return saved.Count == 0
+            ? []
+            : plans().Join(saved, p => p.Guid.ToString(), s => s.Key, (p, s) => (Plan: p, s.Before))
+                .Where(c => ToNumber(read(c.Plan.Guid)) != c.Before)
+                .Select(c => (c.Plan, new WakeTimers((uint)c.Before >> 8, (uint)c.Before & 0xFF)))
+                .ToList();
+    }
+
+    private static int ToNumber(WakeTimers timers) => (int)(timers.PluggedIn << 8 | timers.OnBattery & 0xFF);
+
+    internal static void SetTimers(WakeTimers timers) => SetTimers(PowerPlanManager.GetActiveScheme(), timers);
+
+    internal static void SetTimers(Guid plan, WakeTimers timers)
+    {
         Check(PowerWriteACValueIndex(IntPtr.Zero, ref plan, ref _sleepSettings, ref _wakeTimers, timers.PluggedIn));
         Check(PowerWriteDCValueIndex(IntPtr.Zero, ref plan, ref _sleepSettings, ref _wakeTimers, timers.OnBattery));
         // Windows only uses changes to the active plan once it is made active again.
-        PowerPlanManager.Activate(plan);
-        if (Timers() != timers)
+        if (plan == PowerPlanManager.GetActiveScheme())
+        {
+            PowerPlanManager.Activate(plan);
+        }
+        if (Timers(plan) != timers)
         {
             throw new InvalidOperationException("Windows did not accept the change. A policy may decide about it.");
         }

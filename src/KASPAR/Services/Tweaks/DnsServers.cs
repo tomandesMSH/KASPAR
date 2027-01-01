@@ -190,7 +190,8 @@ internal static class DnsServers
         {
             // The user is told that it failed, so the adapter must not be left with new IPv4 and old IPv6 servers.
             PutBack(adapter, write);
-            TryForget(originals, savedBefore);
+            // Otherwise harmless: what was saved only counts while the adapter uses the servers that were chosen.
+            originals.TrySave(savedBefore);
             throw;
         }
     }
@@ -207,18 +208,6 @@ internal static class DnsServers
             {
                 // The reason the change failed matters more.
             }
-        }
-    }
-
-    private static void TryForget(OriginalValueStore originals, Dictionary<string, SavedValue?> savedBefore)
-    {
-        try
-        {
-            originals.Save(savedBefore);
-        }
-        catch (IOException)
-        {
-            // Harmless: what was saved only counts while the adapter uses the servers that were chosen.
         }
     }
 

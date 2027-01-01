@@ -1,4 +1,5 @@
 using KASPAR.Models;
+using KASPAR.Services;
 using KASPAR.Services.Tweaks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -121,7 +122,7 @@ internal static class PowerPlanDialog
             {
                 return null;
             }
-            PowerPlanManager.Activate(plan.Guid);
+            PowerPlanManager.Switch(plan.Guid);
             return new ScriptResult(true, $"\"{plan.Name}\" is now the active plan.");
         }
         catch (Exception ex)
@@ -138,7 +139,7 @@ internal static class PowerPlanDialog
             {
                 return null;
             }
-            PowerPlanManager.Delete(plan.Guid);
+            PowerPlanManager.Delete(plan, OriginalValueStore.Default, PowerPlanManager.Delete);
             return new ScriptResult(true, $"\"{plan.Name}\" was deleted."
                 + (PowerPlanManager.IsBuiltIn(plan.Guid) ? " The Power Plan Manager can bring it back." : ""));
         }
@@ -194,7 +195,7 @@ internal static class PowerPlanDialog
             }
 
             var plan = missing[planBox.SelectedIndex];
-            PowerPlanManager.Restore(plan);
+            PowerPlanManager.RestoreDeleted(plan, OriginalValueStore.Default, PowerPlanManager.List, PowerPlanManager.Restore);
             return new ScriptResult(true, $"\"{PowerPlanManager.NameOf(plan)}\" is back.");
         }
         catch (Exception ex)

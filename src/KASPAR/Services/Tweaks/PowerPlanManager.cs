@@ -65,6 +65,114 @@ internal static class PowerPlanManager
         }
     }
 
+    // ─── Undo ───────────────────────────────────────────────────────────────
+
+    private const string PlanBefore = @"PowerPlan\Before", PlanChosen = @"PowerPlan\Chosen", SavedDeleted = @"PowerPlan deleted\";
+
+    public static void Switch(Guid scheme) => Switch(scheme, GetActiveScheme(), OriginalValueStore.Default, Activate);
+
+    /// <summary>Makes a plan active and remembers the one that was before KASPAR.</summary>
+    internal static void Switch(Guid scheme, Guid active, OriginalValueStore originals, Action<Guid> activate)
+    {
+        // A second switch must not replace what was there before the first one.
+        var before = Before(active, originals) ?? active;
+        var savedBefore = new[] { PlanBefore, PlanChosen }.ToDictionary(id => id, originals.Find);
+        originals.Save(new Dictionary<string, SavedValue?>
+        {
+            [PlanBefore] = scheme == before ? null : new(null, before.ToString()),
+            [PlanChosen] = scheme == before ? null : new(null, scheme.ToString()),
+        });
+        try
+        {
+            activate(scheme);
+        }
+        catch (Exception)
+        {
+            originals.TrySave(savedBefore);
+            throw;
+        }
+    }
+
+    /// <summary>The plan from before KASPAR, or null if KASPAR did not switch or the plan was switched elsewhere since.</summary>
+    private static Guid? Before(Guid active, OriginalValueStore originals) =>
+        originals.Find(PlanChosen)?.Text == active.ToString() && Guid.TryParse(originals.Find(PlanBefore)?.Text, out var before)
+            ? before
+            : null;
+
+    /// <summary>The plan KASPAR switched to and the one from before. Null if that one cannot come back, because it was the user's own and is deleted.</summary>
+    internal static (PowerPlanInfo Active, PowerPlanInfo Before)? Switched(
+        OriginalValueStore originals, Func<IReadOnlyList<PowerPlanInfo>> list)
+    {
+        if (originals.Find(PlanChosen) is null)
+        {
+            return null;
+        }
+        var plans = list();
+        foreach (var active in plans.Where(p => p.IsActive))
+        {
+            if (Before(active.Guid, originals) is not { } before)
+            {
+                continue;
+            }
+            foreach (var plan in plans.Where(p => p.Guid == before))
+            {
+                return (active, plan);
+            }
+            foreach (var (plan, guid) in BaseSchemes.Where(b => b.Value == before))
+            {
+                return (active, new PowerPlanInfo(guid, NameOf(plan), false));
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Goes back to the plan from before KASPAR, and brings it back first if it is a deleted one of Windows.</summary>
+    internal static void SwitchBack(
+        PowerPlanInfo active, PowerPlanInfo before, OriginalValueStore originals, Func<IReadOnlyList<PowerPlanInfo>> list,
+        Action<Guid> activate, Action<BasePowerPlan> restore)
+    {
+        foreach (var plan in Missing(list()).Where(p => BaseSchemes[p] == before.Guid))
+        {
+            RestoreDeleted(plan, originals, list, restore);
+        }
+        Switch(before.Guid, active.Guid, originals, activate);
+    }
+
+    /// <summary>Deletes a plan. One of Windows is remembered, because it can be brought back; the user's own cannot.</summary>
+    internal static void Delete(PowerPlanInfo plan, OriginalValueStore originals, Action<Guid> delete)
+    {
+        if (!IsBuiltIn(plan.Guid))
+        {
+            delete(plan.Guid);
+            return;
+        }
+        var kind = BaseSchemes.Single(b => b.Value == plan.Guid).Key;
+        SwitchMemory.Change(originals, SavedDeleted + kind, plan.Name, 1, 0, () => delete(plan.Guid));
+    }
+
+    /// <summary>The plans of Windows that were deleted with KASPAR and are still missing.</summary>
+    internal static IReadOnlyList<(BasePowerPlan Plan, string Name)> Deleted(
+        OriginalValueStore originals, Func<IReadOnlyList<PowerPlanInfo>> list)
+    {
+        var saved = SwitchMemory.Find(originals, SavedDeleted);
+        return saved.Count == 0
+            ? []
+            : Missing(list()).Join(saved, p => p.ToString(), s => s.Key, (p, s) => (p, s.Name)).ToList();
+    }
+
+    /// <summary>Leaves a plan alone that is there again: restoring it would reset its settings.</summary>
+    internal static void RestoreDeleted(
+        BasePowerPlan plan, OriginalValueStore originals, Func<IReadOnlyList<PowerPlanInfo>> list, Action<BasePowerPlan> restore)
+    {
+        if (Missing(list()).Contains(plan))
+        {
+            restore(plan);
+        }
+        originals.Remove([SavedDeleted + plan]);
+    }
+
+    // ─── Windows ────────────────────────────────────────────────────────────
+
     public static IReadOnlyList<PowerPlanInfo> List()
     {
         var active = GetActiveScheme();
@@ -134,7 +242,7 @@ internal static class PowerPlanManager
         {
             RenameAndActivate(newGuid, name);
         }
-        catch (InvalidOperationException)
+        catch (Exception)
         {
             // Otherwise every try would leave another copy of the base plan behind.
             using var unfinished = new NativeGuid(newGuid);
@@ -155,11 +263,7 @@ internal static class PowerPlanManager
             throw new InvalidOperationException($"Could not name the new power plan (error {renameStatus}).");
         }
 
-        var activateStatus = PowerSetActiveScheme(IntPtr.Zero, newPlanPtr.Pointer);
-        if (activateStatus != 0)
-        {
-            throw new InvalidOperationException($"Could not switch to the new power plan (error {activateStatus}).");
-        }
+        Switch(scheme);
     }
 
     public static void Activate(Guid scheme)
